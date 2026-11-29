@@ -1,60 +1,60 @@
 # search4paper
 
-**Give your AI agent a systematic way to search the literature.**
+**让 AI agent 按明确范围查文献，减少调研中的遗漏。**
 
-[中文](README.zh-CN.md) · [Agent quick start](docs/agent-guide.md) · [Zotero v0.1.8](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.8/search4paper-0.1.8.xpi) · [Release notes](https://github.com/maojianhuan/search4paper/releases/tag/zotero-v0.1.8)
+[English](README.en.md) · [Agent 快速开始](docs/agent-guide.md#zh-cn) · [Zotero v0.1.8](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.8/search4paper-0.1.8.xpi) · [更新说明](https://github.com/maojianhuan/search4paper/releases/tag/zotero-v0.1.8)
 
-I started search4paper because the AI literature searches I used kept missing relevant papers. It gives **Codex and other agents that can run commands** tools to collect paper records, search explicit venues and years, and inspect source evidence before writing a review.
+我最初开发 search4paper，是因为自己用 AI 查文献时，经常发现它漏掉相关论文。这个仓库提供了可以直接交给 **Codex 或其他能执行命令的 agent** 调用的工具：采集论文记录、按会刊和年份检索、核对来源与覆盖情况，再基于证据完成文献调研。
 
-## What your agent gets
+## 给 agent 补上什么
 
-- **A defined search scope.** Collect records for chosen conferences, journals and years, and reuse existing source snapshots.
-- **More than title search.** Match topic terms across titles, abstracts, keywords and TLDR, with optional abstract enrichment.
-- **Evidence it can inspect.** Keep source links, matched terms and excerpts; inspect collection scope, missing metadata and enrichment errors.
-- **Results it can work with.** Read JSONL/CSV candidates, optionally enrich citation and affiliation evidence, then screen and synthesize the findings.
+- **明确检索范围**：按会议、期刊和年份采集记录，复用已有来源快照。
+- **不只看标题**：在标题、摘要、关键词和 TLDR 中匹配主题词，按需补全摘要。
+- **保留可核对的证据**：输出来源链接、命中词和原文片段，检查采集范围、缺失元数据及补全错误。
+- **提供可继续处理的结果**：读取 JSONL/CSV 候选，按需补齐引用数与机构证据，再筛选、归纳和撰写调研。
 
-The aim is fewer overlooked papers and clearer coverage. Keyword matches and available metadata still limit recall; a successful run does not prove that every relevant paper was found.
+目标是减少漏检、说清覆盖范围。关键词和可用元数据仍会影响召回；运行成功不代表已经找到全部相关论文。
 
-## Use with Codex or another agent
+## 交给 Codex 或其他 agent
 
-Clone this repository and open it in an agent with terminal access. The CLI needs **Python 3.10+**, uses the standard library, and runs independently of Zotero. Collection and enrichment require network access.
+克隆仓库，在具备终端执行能力的 agent 中打开。CLI 需要 **Python 3.10+**，只使用标准库，独立于 Zotero 运行；采集与补全需要联网。
 
-Give the agent a task such as:
+可以直接给 agent 这样的任务：
 
-> Use search4paper to investigate time-series anomaly detection in ICLR 2026.
-> Read docs/agent-guide.md, create a topic configuration, and call the Python CLI.
-> Inspect the candidate records and run manifest before summarizing relevant papers.
-> Include source links and report missing metadata, failed queries and unsearched scope.
+> 使用 search4paper 调研 ICLR 2026 中的时间序列异常检测工作。
+> 先读 docs/agent-guide.md，创建主题配置并调用 Python CLI。
+> 检查候选记录和运行清单后，再归纳相关论文。
+> 附上来源链接，并说明缺失摘要、失败查询和未检索范围。
 
 ```sh
 python -m code.query_research_topic --help
 ```
 
-[Runnable configuration, commands and output files →](docs/agent-guide.md)
+[查看可运行的配置、命令和输出文件 →](docs/agent-guide.md#zh-cn)
 
-## Use in Zotero
+## 在 Zotero 中使用
 
-Prefer to browse and organize papers yourself? The **Zotero 10 plugin** adds search, abstract previews, citation counts, discovery graphs, full-text lookup and GitHub repository checks.
+也可以自己浏览和整理论文。**Zotero 10 插件**提供检索、摘要预览、引用数、文献关系图谱、全文查找和 GitHub 仓库检查。
 
-1. Download [search4paper-0.1.8.xpi](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.8/search4paper-0.1.8.xpi).
-2. Open **Tools → Plugins → ⚙ → Install Plugin From File** and select the XPI.
-3. Restart Zotero, then open **Tools → search4paper**.
+1. 下载 [search4paper-0.1.8.xpi](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.8/search4paper-0.1.8.xpi)。
+2. 打开 **工具 → 插件 → ⚙ → 从文件安装插件**，选择 XPI。
+3. 重启 Zotero，从 **工具 → search4paper** 打开插件。
 
-The plugin currently has a **Chinese interface** and supports **30 conferences and 3 journals**, with venue/year limits. It requires no Python or local server. [Supported sources and years →](zotero-plugin/README.md#支持的来源和年份)
+插件目前为**中文界面**，支持 **30 个会议、3 本期刊**，各来源有年份限制；无需 Python 或本地服务。[查看支持来源与年份 →](zotero-plugin/README.md#支持的来源和年份)
 
-## Documentation
+## 使用文档
 
-| Need | Start here |
+| 你想做什么 | 查看这里 |
 | --- | --- |
-| Let an agent run a literature search | [Agent quick start](docs/agent-guide.md) |
-| Python UI, CLI options and source coverage | [Python guide](docs/python-guide.md#en) |
-| Plugin usage and source details | [Zotero guide (中文)](zotero-plugin/README.md) |
-| Planned features and known limitations | [Roadmap (中文)](TODO.md) |
+| 让 agent 执行文献检索 | [Agent 快速开始](docs/agent-guide.md#zh-cn) |
+| Python 界面、命令行参数及来源覆盖 | [Python 使用指南](docs/python-guide.md#zh-cn) |
+| 了解插件操作与来源细节 | [Zotero 使用指南](zotero-plugin/README.md) |
+| 查看计划与已知限制 | [任务路线](TODO.md) |
 
-CLI and plugin coverage differ. Citation data and full-text access depend on external providers. Zotero UI validation has been on Linux; Windows/macOS validation remains pending. The existing Windows EXE does not include all current source features.
+CLI 与插件支持范围不同；引用数据和全文访问取决于外部服务。Zotero 界面已在 Linux 中验证，Windows/macOS 尚待实测。仓库既有 Windows EXE 尚未包含当前源码的全部功能。
 
-## Feedback & contributions
+## 反馈与贡献
 
-Found a missed paper or a source that does not work? [Open an issue](https://github.com/maojianhuan/search4paper/issues) with the venue, year and a reproducible query. Concrete missed-paper examples help improve the tool.
+发现漏检论文或不可用的来源？请在 [Issue](https://github.com/maojianhuan/search4paper/issues) 中提供会议、年份和可复现查询。具体的漏检样例能帮助改进工具。
 
-[MIT license](LICENSE)
+[MIT 许可证](LICENSE)

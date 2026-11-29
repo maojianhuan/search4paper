@@ -1,6 +1,6 @@
 # Agent quick start
 
-[Home](../README.md) · [中文](#zh-cn) · [Full Python guide](python-guide.md#en)
+[Home](../README.en.md) · [中文](#zh-cn) · [Full Python guide](python-guide.md#en)
 
 Use these tools from Codex or another agent that can run terminal commands. The agent chooses the search scope, runs the CLI, examines the records and writes the review. The repository provides collection and retrieval tools; it does not require a dedicated agent integration or Zotero.
 

@@ -1,6 +1,6 @@
 # Python UI / CLI guide
 
-[项目首页 / Home](../README.md) · [Agent quick start](agent-guide.md) · [Zotero 插件 / Plugin](../zotero-plugin/README.md) · [中文](#zh-cn) | [English](#en)
+[项目首页](../README.md) · [English home](../README.en.md) · [Agent quick start](agent-guide.md) · [Zotero 插件 / Plugin](../zotero-plugin/README.md) · [中文](#zh-cn) | [English](#en)
 
 <a id="zh-cn"></a>
 
@@ -398,7 +398,7 @@ search4paper/
 ├─ output/                      # 本地来源快照与研究输出
 ├─ dist/                        # 本地安装包与验收报告
 ├─ README.md
-├─ README.zh-CN.md
+├─ README.en.md
 ├─ docs/
 │  ├─ agent-guide.md
 │  ├─ python-guide.md
@@ -729,7 +729,7 @@ search4paper/
 ├─ output/                      # Local source snapshots and research outputs
 ├─ dist/                        # Local packages and acceptance reports
 ├─ README.md
-├─ README.zh-CN.md
+├─ README.en.md
 ├─ docs/
 │  ├─ agent-guide.md
 │  ├─ python-guide.md
