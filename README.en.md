@@ -53,7 +53,9 @@ The plugin currently has a **Chinese interface** and supports **30 conferences a
 
 CLI and plugin coverage differ. Citation data and full-text access depend on external providers. Zotero UI validation has been on Linux; Windows/macOS validation remains pending. The existing Windows EXE does not include all current source features.
 
-## Feedback & contributions
+## Requests & feedback
+
+If your AI literature searches miss papers, or the tool does not yet fit your research workflow, [share your literature research needs](https://github.com/maojianhuan/search4paper/issues/new?template=research-request.yml). Describe your topic, search scope and current difficulties. I will use these concrete examples to prioritize features that can help more researchers.
 
 Found a missed paper or a source that does not work? [Open an issue](https://github.com/maojianhuan/search4paper/issues) with the venue, year and a reproducible query. Concrete missed-paper examples help improve the tool.
 

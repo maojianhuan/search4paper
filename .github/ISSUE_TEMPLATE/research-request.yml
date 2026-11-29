@@ -1,0 +1,33 @@
+name: 文献调研需求 / Research request
+description: 分享你的调研场景，帮助改进工具 / Share a research workflow the tool could support.
+title: "[需求] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎分享真实的文献调研需求，不必先想好功能方案。我会结合具体场景，优先考虑能帮助更多人的功能适配。
+        English is welcome. Share your use case to help prioritize features useful to more researchers.
+  - type: textarea
+    id: research-goal
+    attributes:
+      label: 调研目标与范围 / Goal and scope
+      description: 想研究什么问题？如有明确要求，请说明会议、期刊、年份或其他范围。
+      placeholder: 例如：调研近三年机器人导航中的空间记忆方法，重点关注 ICRA、IROS 和 CoRL。
+    validations:
+      required: true
+  - type: textarea
+    id: current-difficulties
+    attributes:
+      label: 目前的困难 / Current difficulties
+      description: 现在怎样查文献，哪一步最费力或容易遗漏？可以附上查询词、漏检论文或来源链接。
+      placeholder: 例如：用 AI 搜索时会漏掉没有在标题中使用主题词的论文，需要逐个会议核对。
+    validations:
+      required: false
+  - type: textarea
+    id: desired-workflow
+    attributes:
+      label: 期望的使用方式和结果 / Desired workflow and output
+      description: 希望通过 AI/agent、命令行或 Zotero 怎样使用工具？最终想得到什么？
+      placeholder: 例如：让 Codex 按会议和年份检索，输出候选论文、命中依据及来源链接，方便进一步筛选。
+    validations:
+      required: false

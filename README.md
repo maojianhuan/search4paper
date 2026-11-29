@@ -53,7 +53,9 @@ python -m code.query_research_topic --help
 
 CLI 与插件支持范围不同；引用数据和全文访问取决于外部服务。Zotero 界面已在 Linux 中验证，Windows/macOS 尚待实测。仓库既有 Windows EXE 尚未包含当前源码的全部功能。
 
-## 反馈与贡献
+## 需求与反馈
+
+如果你也遇到 AI 查文献不全，或希望工具支持自己的调研流程，欢迎 [提交文献调研需求](https://github.com/maojianhuan/search4paper/issues/new?template=research-request.yml)。描述你的研究主题、检索范围和当前困难；我会结合具体场景，优先考虑能帮助更多人的功能适配。
 
 发现漏检论文或不可用的来源？请在 [Issue](https://github.com/maojianhuan/search4paper/issues) 中提供会议、年份和可复现查询。具体的漏检样例能帮助改进工具。
 
