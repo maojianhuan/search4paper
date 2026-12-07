@@ -2,13 +2,13 @@
 
 在 Zotero 内检索、预览和导入会议、期刊论文，支持按专业领域和 CCF 分类筛选，并查找论文代码链接、检查 GitHub 仓库内容。
 
-[0.1.8 XPI](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.8/search4paper-0.1.8.xpi) · [Release](https://github.com/maojianhuan/search4paper/releases/tag/zotero-v0.1.8)
+[0.1.9 XPI](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.9/search4paper-0.1.9.xpi) · [Release](https://github.com/maojianhuan/search4paper/releases/tag/zotero-v0.1.9)
 
-0.1.8 包含 2026 年份、支持范围界面、代码仓库、期刊、关系图谱、跨来源搜索、普通搜索引用数及后续问题修复。机构标签和检索条件保存仍待开发。
+0.1.9 补齐 CCF 2026 目录中的全部 58 个 A 类会议，Python CLI 与插件同步覆盖。可查届次、论文轨道及回退来源见下文。
 
 ## 安装和使用
 
-在 Zotero 10 的 **工具 → 插件 → 从文件安装插件** 中选择 XPI，重启后从工具菜单打开 search4paper。已安装本地 0.1.8 候选包的用户请手动重新安装此发布包；同版本覆盖安装也需重启。同一 XPI 适用于 Windows、Linux、macOS；运行不需要 Python、Node、EXE 或本地服务。
+在 Zotero 10 的 **工具 → 插件 → 从文件安装插件** 中选择 XPI，重启后从工具菜单打开 search4paper。同一 XPI 适用于 Windows、Linux、macOS；运行不需要 Python、Node、EXE 或本地服务。
 
 - **论文检索**：会议、期刊支持多选，年份支持分号列表或范围（例如 `2024; 2025`、`2024-2026`）；插件分别验证和缓存每个来源/年份，再合并检索，任一范围失败时不发布不完整结果。关键词以分号分隔，AND 全部满足，OR 任一满足。点击标题预览，勾选论文后可补全摘要或导入目标集合。
 - **跨来源搜索**：在论文检索页展开“跨来源搜索”，沿用上方关键词、字段、年份和来源选择。只读已有名单，并向 OpenReview / OpenAlex 发送分页关键词查询；不会下载全部会议名单或 PDF。每个远程查询每轮最多读取 50 条，通过“继续加载候选”读取下一页。结果复用预览、选择和导入，保留查询出处及时间；具体范围见下文。
@@ -96,7 +96,7 @@ ACM 条目在前述开放路径失败后按 DOI 请求 ACM 官方 PDF；遇到 4
 
 ## 支持的来源和年份
 
-共 30 个会议、3 本期刊；分类使用仓库 CCF 2026 目录。下表列出明确核实的年份或按年份查询的适配规则；“某年起”不代表每年均已公开或逐年验证。仅已公开且结构受支持的年份可用；不可用或结构异常明确报错，不以 DBLP 替代录用名单。来源核对日期：2026-09-29；IJCAI / ACM MM / IROS / ICRA 于 2026-10-29 补充核对。
+共 64 个会议、3 本期刊；分类使用仓库 CCF 2026 目录。下表列出明确核实的年份或按年份查询的适配规则；“某年起”不代表每年均已公开或逐年验证。仅已公开且结构受支持的年份可用；不可用或结构异常明确报错；下述会议另有标注来源的回退规则。来源核对日期：2026-09-29；IJCAI / ACM MM / IROS / ICRA 于 2026-10-29 补充核对。
 
 本次仅接入已确认的 CCF A 期刊。此前建议的两批期刊并非全部为 A：JMLR、TPAMI 为人工智能 A 类，TKDE 为数据库/数据挖掘/内容检索 A 类；TNNLS 为 B 类，TMLR 未列入核对目录，均不纳入本次支持范围。依据：[CCF 人工智能目录](https://www.ccf.org.cn/Academic_Evaluation/AI/)、[CCF 数据库目录](https://www.ccf.org.cn/Academic_Evaluation/DM_CS/)，并与 [2026 第七版目录 PDF](https://scdm-shu.github.io/ccf/2026-CCF-Ranking.pdf) 交叉核对。
 
@@ -124,6 +124,9 @@ Crossref 可能尚未收录部分论文，`journal-article` 也可能包含社�
 | CVPR / ICCV | CVF 主会论文集 | 2013 起；ICCV 仅奇数年 |
 | ECCV | ECVA 主会论文集 | 2018 起，仅偶数年 |
 | CRYPTO / EUROCRYPT / ASIACRYPT | IACR CryptoDB 年度目录与详情，排除邀请报告 | 2000 起，目录须公开 |
+| PLDI / POPL / ISSTA | 会议官网 Research Papers 录用表。POPL 排除会务活动，ISSTA 保留研究轨中的 Experience Papers。保留表中提供的 DOI，摘要在名单中缺失时留空 | 2025、2026 |
+| STOC | [2025](https://acm-stoc.org/stoc2025/toc.html) / [2026](https://acm-stoc.org/stoc2026/toc.html) 会议官网正式论文集，保留摘要和 DOI | 2025、2026 |
+| IEEE VIS | [2025 官方日程 JSON](https://ieeexplore.ieeevis.org/year/2025/program/papers.json) / [2026 官方日程](https://ieeevis.org/year/2026/program/content/)，仅 VIS Full Papers，保留日程摘要和关键词 | 2025、2026 |
 | ICDE | [2025](https://ieee-icde.org/2025/research-papers/) / [2026](https://icde2026.github.io/accepted-papers.html) 官方 Research Papers | 2025、2026 |
 | SIGMOD | [2025](https://sigmodconf.hosting.acm.org/2025/sigmod_papers.shtml) / [2026](https://2026.sigmod.org/sigmod_papers.shtml)，四轮 Research Papers | 2025、2026 |
 | KDD | 2025：OpenReview Research Track 两周期，不可访问时标注使用[官方名单](https://kdd.org/kdd2025/research-track-papers-2/)；2026：[官网两周期论文数据](https://kdd2026.kdd.org/papers/)，仅 Research Track | 2025、2026 |
@@ -137,6 +140,35 @@ Crossref 可能尚未收录部分论文，`journal-article` 也可能包含社�
 | NDSS | [2025](https://www.ndss-symposium.org/ndss2025/accepted-papers/) / [2026](https://www.ndss-symposium.org/ndss2026/accepted-papers/)，Summer / Fall 两周期主会论文 | 2025、2026 |
 | SIGCOMM | [2025 录用名单](https://conferences.sigcomm.org/sigcomm/2025/accepted-papers/)的 Full papers；[2026 最终日程](https://conferences.sigcomm.org/sigcomm/2026/program/papers/)的 Research / Experience Sessions | 2025、2026 |
 | FSE | Researchr [2025](https://conf.researchr.org/track/fse-2025/fse-2025-research-papers) / [2026](https://conf.researchr.org/track/fse-2026/fse-2026-research-papers)，仅 Research Papers | 2025、2026 |
+
+### 本批新增 CCF A 类会议
+
+| 年份 | 会议 | 官方采集范围 |
+| --- | --- | --- |
+| 2025、2026 | PPoPP、ASE、ICSE | 会议官网 Main Conference、Research Papers 或 Research Track 录用名单 |
+| 2025、2026 | EuroSys、SOSP、CAV、FOCS、S&P、MobiCom、LICS | 官网录用名单；读取各轮已公布的主会论文，CAV 仅 Research Papers |
+| 2025、2026 | DAC、MICRO、SC、ASPLOS、ISCA、HPDC、RTSS | 官方主会研究日程或论文目录；各会区分 Research Manuscripts、技术论文、Industry 或 Brief 等栏目 |
+| 2025、2026 | INFOCOM | 2025 官方主会录用名单，2026 官方 Main Technical Program |
+| 2025、2026 | CHI、UIST | SIGCHI 官方日程的 Paper 类型；保留公开的摘要、作者与 DOI，排除短文、海报及期刊展示 |
+| 2025、2026 | SODA | 优先 SIAM 官网录用名单；官网失败时，按该届 ISBN 和论文 DOI 前缀获取 Crossref 出版书目 |
+| 2026 | HPCA、FM | 官网 Main Conference 或 Research Track；本批已核实 2026 届 |
+
+除 SODA 使用 Crossref 外，本批会议的官网采集失败时查询对应 DBLP 出版书目。覆盖区会显示回退原因。各届书目可能受上游访问验证或索引进度影响。
+
+### CCF A 类会议覆盖补齐
+
+| 会议 | 年份 | 官方来源及回退 |
+| --- | --- | --- |
+| ACM SIGOPS ATC | 2026 | [SIGOPS 官网录用名单](https://atc.sigops.org/2026/accepted.html)；失败后按 ACM 论文集 DOI 前缀和集名校验 Crossref 记录 |
+| OOPSLA | 2025、2026 | SPLASH 官网 OOPSLA 录用名单，排除 TOPLAS 展示；失败后查询 PACMPL 对应年度 OOPSLA1／OOPSLA2 |
+| CSCW | 2025、2026 | SIGCHI 官方日程的 Paper 类型；失败后查询 PACMHCI 同年度 CSCW 专期 |
+| UbiComp | 2025、2026 | UbiComp／ISWC 官方日程的 IMWUT 论文；失败后查询上一卷第 4 期和当年卷第 1–3 期 |
+| SIGGRAPH | 2026 | [官方日程 Technical Papers](https://s2026.conference-schedule.org/?filter1=sstype132)，排除受邀展示的既有 TOG 论文；失败后查询 DBLP Conference Paper Track |
+| VR | 2025、2026 | IEEE VR 官网主会论文日程，排除受邀 TVCG／CG&A 展示；失败后查询 DBLP 会议论文集 |
+
+SIGGRAPH 和 IEEE VR 的 DBLP 回退可能省略以期刊形式出版的论文。Zotero 的 2025 年 USENIX ATC 名单和 SIGGRAPH 名单尚未适配。USENIX ATC 2025 官网日程合列长文和短文，SIGGRAPH 2025 的完整官方技术论文逐篇数据尚未核实。
+
+PLDI、POPL、ISSTA、STOC 的官网获取失败时，改查对应的 DBLP 期刊会议专期或论文集。IEEE VIS 改查官方日程镜像，继续筛选 VIS Full Papers。回退时会在覆盖区和来源笔记记录官网错误与实际来源。DBLP 回退提供已出版书目，覆盖可能与官网录用名单不同。
 
 USENIX 四会共用解析路径，并读取详情中的作者、摘要和 PDF 地址，不下载 PDF。Security 优先最终技术日程；仅当其返回 404 时，读取同届官网链接的已公布周期名单，合并去重并标注“非最终完整 proceedings”。CCS 合并 firstCycle / secondCycle；NDSS 官网已合并两周期，页面给出计数时核对完整性。缓存和导入笔记记录实际来源、周期及名单类型，不混入旧缓存。
 
@@ -159,7 +191,7 @@ node --test tests/test_zotero_plugin.cjs tests/test_zotero_arxiv.cjs tests/test_
 python3 zotero-plugin/build.py
 ```
 
-Windows 可用 `py -3 zotero-plugin/build.py`。Python 3 标准库仅用于打包，输出 `dist/search4paper-0.1.8.xpi`；不需要 EXE 生成器。源码变化后重新打包一次，跨平台无需重建。发布需用户明确授权；安装包上传成功后再启用对应自动更新清单。
+Windows 可用 `py -3 zotero-plugin/build.py`。Python 3 标准库仅用于打包，输出 `dist/search4paper-0.1.9.xpi`；不需要 EXE 生成器。源码变化后重新打包一次，跨平台无需重建。发布需用户明确授权；安装包上传成功后再启用对应自动更新清单。
 
 Git 跟踪源码、构建脚本和版本号；XPI 存放在 Release，不提交到 Git。推送带注释的 `zotero-v<版本>` 标签会运行[发布工作流](../.github/workflows/release-zotero.yml)，从标签源码测试、打包，创建或更新同名 Release 和安装包。插件通过 `updates.json` 向已安装用户提供后续版本。
 

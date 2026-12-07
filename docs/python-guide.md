@@ -27,6 +27,12 @@ search4paper 的 Python 入口用于采集论文元数据、检索本地快照�
 
 新增来源使用 DBLP 已出版书目；少数不在 DBLP 目录中的期刊按 ISSN 使用 Crossref。期刊无需订阅账号即可检索公开书目信息。DBLP 年份是记录的出版年份；Crossref 使用 `published` 最早发表年份，可能早于纸刊年份。完整分页、来源身份和年份检查通过后才写入成功快照；来源为空或验证无法完成时明确报错，不作为“该年没有论文”。会议来源按 DBLP 返回的 stream 查询范围确认归属，同时保留其中以期刊形式出版的论文；不会用记录编号前缀误排除这些论文。书目不是实时录用名单，也未逐篇认证 CCF 正式长文资格。
 
+PLDI、POPL、ISSTA、STOC、IEEE VIS 的 2025／2026 届次与 Zotero 插件使用相同的官方来源口径。PLDI、POPL、ISSTA 优先采集研究论文录用表，STOC 使用官网正式论文集，IEEE VIS 使用官方日程的 Full Papers。前四个会议官网失败后查询对应 DBLP 期刊专期或论文集，IEEE VIS 切换至官方日程镜像。采集清单记录官网失败原因与实际采用的来源。
+
+另外 23 个 CCF A 类会议与插件同步接入。2025／2026 的官方来源包括 Researchr 研究论文轨、主会录用名单、SIGCHI 日程、DAC／SC 的官方技术日程及论文目录。HPCA、FM 本批只核实 2026；Python 对其他年份仍按既有来源策略处理。官网失败时回退 DBLP 书目，SODA 优先回退至按 ISBN 和 DOI 验证的 Crossref 论文集书目。
+
+ACM SIGOPS ATC、OOPSLA、CSCW、UbiComp、SIGGRAPH 和 IEEE VR 已同步接入 Zotero。ATC 和 SIGGRAPH 本批核实 2026 届官方列表，其余四场核实 2025／2026。ATC 官网失败时使用按同一 ACM 集名和 DOI 前缀校验的 Crossref 书目。UbiComp 的 DBLP 回退允许上一年卷第 4 期和当年卷第 1–3 期，按会议届次归档。SIGGRAPH 和 IEEE VR 的 DBLP 会议卷回退可能省略期刊出版轨。
+
 搜索结果可以通过界面：
 
 - **查找开放全文**：输入联系邮箱，按 DOI 查询 Unpaywall，展示开放链接和版本；邮箱只随请求发送，不保存。结果仅在本次会话和主动导出的文件中保留。

@@ -2,7 +2,7 @@
 
 **让 AI agent 按明确范围查文献，减少调研中的遗漏。**
 
-[English](README.en.md) · [Agent 快速开始](docs/agent-guide.md#zh-cn) · [Zotero v0.1.8](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.8/search4paper-0.1.8.xpi) · [更新说明](https://github.com/maojianhuan/search4paper/releases/tag/zotero-v0.1.8)
+[English](README.en.md) · [Agent 快速开始](docs/agent-guide.md#zh-cn) · [Zotero v0.1.9](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.9/search4paper-0.1.9.xpi) · [更新说明](https://github.com/maojianhuan/search4paper/releases/tag/zotero-v0.1.9)
 
 我最初开发 search4paper，是因为自己用 AI 查文献时，经常发现它漏掉相关论文。这个仓库提供了可以直接交给 **Codex 或其他能执行命令的 agent** 调用的工具：采集论文记录、按会刊和年份检索、核对来源与覆盖情况，再基于证据完成文献调研。
 
@@ -36,11 +36,11 @@ python -m code.query_research_topic --help
 
 也可以自己浏览和整理论文。**Zotero 10 插件**提供检索、摘要预览、引用数、文献关系图谱、全文查找和 GitHub 仓库检查。
 
-1. 下载 [search4paper-0.1.8.xpi](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.8/search4paper-0.1.8.xpi)。
+1. 下载 [search4paper-0.1.9.xpi](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.9/search4paper-0.1.9.xpi)。
 2. 打开 **工具 → 插件 → ⚙ → 从文件安装插件**，选择 XPI。
 3. 重启 Zotero，从 **工具 → search4paper** 打开插件。
 
-插件目前为**中文界面**，支持 **30 个会议、3 本期刊**，各来源有年份限制；无需 Python 或本地服务。[查看支持来源与年份 →](zotero-plugin/README.md#支持的来源和年份)
+插件目前为**中文界面**，支持 **64 个会议、3 本期刊**，各来源有年份限制；无需 Python 或本地服务。[查看支持来源与年份 →](zotero-plugin/README.md#支持的来源和年份)
 
 ## 使用文档
 

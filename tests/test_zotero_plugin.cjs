@@ -41,8 +41,8 @@ test('selecting current results enables import for all supported conferences', (
   }
 });
 
-test('the thirty supported conferences include WWW with its exact OpenReview venue ID', async () => {
-  assert.deepEqual(core.CONFERENCES, ['ICML', 'NeurIPS', 'ICLR', 'AAAI', 'ACL', 'CVPR', 'ICCV', 'EMNLP', 'ECCV', 'CRYPTO', 'EUROCRYPT', 'ASIACRYPT', 'ICDE', 'SIGMOD', 'KDD', 'SIGIR', 'VLDB', 'FAST', 'NSDI', 'OSDI', 'USENIX Security', 'CCS', 'NDSS', 'SIGCOMM', 'FSE', 'WWW', 'IJCAI', 'ACM MM', 'IROS', 'ICRA']);
+test('the supported conferences include WWW with its exact OpenReview venue ID', async () => {
+  assert.deepEqual(core.CONFERENCES, ['ICML', 'NeurIPS', 'ICLR', 'AAAI', 'ACL', 'CVPR', 'ICCV', 'EMNLP', 'ECCV', 'CRYPTO', 'EUROCRYPT', 'ASIACRYPT', 'ICDE', 'SIGMOD', 'KDD', 'SIGIR', 'VLDB', 'FAST', 'NSDI', 'OSDI', 'USENIX Security', 'CCS', 'NDSS', 'SIGCOMM', 'FSE', 'PLDI', 'POPL', 'ISSTA', 'STOC', 'IEEE VIS', 'PPoPP', 'HPCA', 'ASE', 'FM', 'EuroSys', 'SOSP', 'CAV', 'S&P', 'FOCS', 'ICSE', 'ISCA', 'MICRO', 'ASPLOS', 'MobiCom', 'LICS', 'INFOCOM', 'HPDC', 'RTSS', 'CHI', 'UIST', 'DAC', 'SC', 'SODA', 'ACM SIGOPS ATC', 'OOPSLA', 'CSCW', 'UbiComp', 'SIGGRAPH', 'VR', 'WWW', 'IJCAI', 'ACM MM', 'IROS', 'ICRA']);
   for (const conference of ['ICML', 'NeurIPS', 'ICLR']) {
     for (const year of [2025, 2026]) assert.equal(core.venueID(conference, year), `${conference}.cc/${year}/Conference`);
   }
@@ -765,9 +765,9 @@ test('CCF filters match the existing 2026 catalogue for conferences and A journa
   }
   assert.deepEqual(core.filterConferences(),core.VENUES);
   assert.deepEqual(core.filterConferences({field:'人工智能',type:'会议',rank:'B'}),['EMNLP','ECCV','IJCAI','ICRA']);
-  assert.deepEqual(core.filterConferences({field:'网络与信息安全',rank:'A'}),['CRYPTO','EUROCRYPT','USENIX Security','CCS','NDSS']);
+  assert.deepEqual(core.filterConferences({field:'网络与信息安全',rank:'A'}),['CRYPTO','EUROCRYPT','USENIX Security','CCS','NDSS','S&P']);
   assert.deepEqual(core.filterConferences({field:'数据库/数据挖掘/内容检索'}),['ICDE','SIGMOD','KDD','SIGIR','VLDB','TKDE']);
-  assert.deepEqual(core.filterConferences({field:'交叉/综合/新兴'}),['WWW']);
+  assert.deepEqual(core.filterConferences({field:'交叉/综合/新兴'}),['RTSS','WWW']);
   assert.deepEqual(core.filterConferences({type:'期刊'}),['JMLR','TPAMI','TKDE']);
   assert.deepEqual(core.filterConferences({rank:'C'}),['IROS']);
 });
@@ -794,7 +794,7 @@ test('conference filters retain compatible selection and results, and disable se
   ui.$('venue-type').value='期刊';ui.$('venue-rank').value='A';ui.$('venue-field').value='';ui.updateConferenceOptions();
   assert.deepEqual(select.options.map(o=>o.value),['JMLR','TPAMI','TKDE']);assert.equal(select.size,3);
   assert.equal(ui.selectedConferences().join(','),'JMLR');assert.equal(ui.$('fetch').disabled,false);
-  assert.match(ui.$('venue-summary').textContent,/30 个会议、3 本期刊/);
+  assert.match(ui.$('venue-summary').textContent,/64 个会议、3 本期刊/);
 });
 
 test('multi-conference and year-range selection forms the Cartesian target set with bounded validation',()=>{
@@ -813,9 +813,10 @@ test('support catalogue distinguishes verified years, publication-dependent rule
     const support=core.sourceSupport(conference);
     assert.ok(support.label&&support.scope,conference);
     if([...Object.keys(core.DATABASE_SOURCES),...Object.keys(core.SYSTEMS_SOURCES),'ICDE'].includes(conference)){
-      assert.deepEqual(support.years,[2025,2026]);assert.equal(support.conditional,false);
+      const years = ['HPCA', 'FM', 'ACM SIGOPS ATC', 'SIGGRAPH'].includes(conference) ? [2026] : [2025, 2026];
+      assert.deepEqual(support.years,years);assert.equal(support.conditional,false);
       assert.equal(core.sourceYearError(conference,2026),'');
-      assert.match(core.sourceYearError(conference,2024),/支持年份：2025、2026/);
+      assert.match(core.sourceYearError(conference,2024),new RegExp('支持年份：'+years.join('、')));
       assert.match(core.sourceYearError(conference,2027),/尚未适配/);
     }else if (core.ROBOTICS_SOURCES[conference]) {
       assert.deepEqual(support.years,conference==='ICRA'?[2026]:[2025]);
@@ -859,7 +860,7 @@ test('support hints update on selection, show source limitations and re-enable v
   ui.updateSourceSupport();ui.controls();
   assert.equal(ui.supportError,'');assert.equal(ui.$('fetch').disabled,false);
   assert.match(ui.$('year-support').textContent,/官方初始录用名单/);
-  assert.match(ui.$('support-summary').textContent,/30 个会议/);
+  assert.match(ui.$('support-summary').textContent,/64 个会议/);
   assert.match(ui.$('support-rows').innerHTML,/class="selected-source"><td>SIGIR/);
   ui.$('year').value='2027';ui.updateSourceSupport();ui.controls();
   assert.match(ui.$('year-support').textContent,/SIGIR 2027.*2025、2026/);

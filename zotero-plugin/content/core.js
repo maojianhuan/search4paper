@@ -1,7 +1,7 @@
 /* Pure retrieval/matching logic; also exercised by Node's built-in test runner. */
 var Search4PaperCore = (() => {
   const FIELDS = ["title", "abstract", "keywords", "tldr"];
-  const CONFERENCES = ["ICML", "NeurIPS", "ICLR", "AAAI", "ACL", "CVPR", "ICCV", "EMNLP", "ECCV", "CRYPTO", "EUROCRYPT", "ASIACRYPT", "ICDE", "SIGMOD", "KDD", "SIGIR", "VLDB", "FAST", "NSDI", "OSDI", "USENIX Security", "CCS", "NDSS", "SIGCOMM", "FSE", "WWW", "IJCAI", "ACM MM", "IROS", "ICRA"];
+  const CONFERENCES = ["ICML", "NeurIPS", "ICLR", "AAAI", "ACL", "CVPR", "ICCV", "EMNLP", "ECCV", "CRYPTO", "EUROCRYPT", "ASIACRYPT", "ICDE", "SIGMOD", "KDD", "SIGIR", "VLDB", "FAST", "NSDI", "OSDI", "USENIX Security", "CCS", "NDSS", "SIGCOMM", "FSE", "PLDI", "POPL", "ISSTA", "STOC", "IEEE VIS", "PPoPP", "HPCA", "ASE", "FM", "EuroSys", "SOSP", "CAV", "S&P", "FOCS", "ICSE", "ISCA", "MICRO", "ASPLOS", "MobiCom", "LICS", "INFOCOM", "HPDC", "RTSS", "CHI", "UIST", "DAC", "SC", "SODA", "ACM SIGOPS ATC", "OOPSLA", "CSCW", "UbiComp", "SIGGRAPH", "VR", "WWW", "IJCAI", "ACM MM", "IROS", "ICRA"];
   // CCF 2026: JMLR / TPAMI are AI A; TKDE is database/data mining A.
   // TNNLS is B and TMLR is not listed, so neither belongs to this A-only addition.
   const JOURNAL_SOURCES = {
@@ -104,6 +104,150 @@ var Search4PaperCore = (() => {
       issues: [1,2,3,4,5,6,7,8,9,10,11],
       mappingURL: "https://www.vldb.org/pvldb/vol18/FrontMatterVol18No12.pdf" } }
   };
+  // Verified medium-difficulty conference editions.
+  const CONFERENCE_EDITIONS = {
+    "PPoPP": { name: "ACM SIGPLAN Symposium on Principles & Practice of Parallel Programming", field: "计算机体系结构/并行与分布计算/存储系统",
+      editions: {
+        2025: {"sourceURL": "https://ppopp25.sigplan.org/track/PPoPP-2025-Main-Conference-1", "parser": "researchr", "track": "Main Conference", "count": 49, "fallbackURL": "https://dblp.org/db/conf/ppopp/ppopp2025.xml", "fallbackPrefix": "conf/ppopp"},
+        2026: {"sourceURL": "https://ppopp26.sigplan.org/track/PPoPP-2026-papers", "parser": "researchr", "track": "Main Conference", "count": 51, "fallbackURL": "https://dblp.org/db/conf/ppopp/ppopp2026.xml", "fallbackPrefix": "conf/ppopp"},
+      } },
+    "HPCA": { name: "IEEE International Symposium on High Performance Computer Architecture", field: "计算机体系结构/并行与分布计算/存储系统",
+      editions: {
+        2026: {"sourceURL": "https://2026.hpca-conf.org/track/hpca-2026-main-conference", "parser": "researchr", "track": "Main Conference", "count": 119, "fallbackURL": "https://dblp.org/db/conf/hpca/hpca2026.xml", "fallbackPrefix": "conf/hpca"},
+      } },
+    "ASE": { name: "International Conference on Automated Software Engineering", field: "软件工程/系统软件/程序设计语言",
+      editions: {
+        2026: {"sourceURL": "https://conf.researchr.org/track/ase-2026/ase-2026-research-track", "parser": "researchr", "track": "Research Papers", "count": 263, "fallbackURL": "https://dblp.org/db/conf/kbse/ase2026.xml", "fallbackPrefix": "conf/kbse"},
+        2025: {"sourceURL": "https://conf.researchr.org/track/ase-2025/ase-2025-papers", "parser": "researchr", "track": "Research Papers", "count": 246, "fallbackURL": "https://dblp.org/db/conf/kbse/ase2025.xml", "fallbackPrefix": "conf/kbse"},
+      } },
+    "FM": { name: "International Symposium on Formal Methods", field: "软件工程/系统软件/程序设计语言",
+      editions: {
+        2026: {"sourceURL": "https://conf.researchr.org/track/fm-2026/fm-2026-research-paper", "parser": "researchr", "track": "Research Track", "count": 43, "fallbackURL": "https://dblp.org/db/conf/fm/fm2026.xml", "fallbackPrefix": "conf/fm"},
+      } },
+    "EuroSys": { name: "European Conference on Computer Systems", field: "计算机体系结构/并行与分布计算/存储系统",
+      editions: {
+        2025: {"sourceURL": "https://2025.eurosys.org/accepted-papers.html", "parser": "eurosys", "track": "Accepted Papers", "count": 85, "fallbackURL": "https://dblp.org/db/conf/eurosys/eurosys2025.xml", "fallbackPrefix": "conf/eurosys"},
+        2026: {"sourceURL": "https://2026.eurosys.org/papers.html", "parser": "eurosys", "track": "Accepted Papers", "count": 138, "fallbackURL": "https://dblp.org/db/conf/eurosys/eurosys2026.xml", "fallbackPrefix": "conf/eurosys"},
+      } },
+    "SOSP": { name: "ACM Symposium on Operating Systems Principles", field: "软件工程/系统软件/程序设计语言",
+      editions: {
+        2025: {"sourceURL": "https://sigops.org/s/conferences/sosp/2025/accepted.html", "parser": "sosp", "track": "Accepted Papers", "count": 66, "fallbackURL": "https://dblp.org/db/conf/sosp/sosp2025.xml", "fallbackPrefix": "conf/sosp"},
+        2026: {"sourceURL": "https://sigops.org/s/conferences/sosp/2026/accepted.html", "parser": "sosp", "track": "Accepted Papers", "count": 62, "fallbackURL": "https://dblp.org/db/conf/sosp/sosp2026.xml", "fallbackPrefix": "conf/sosp"},
+      } },
+    "CAV": { name: "International Conference on Computer Aided Verification", field: "计算机科学理论",
+      editions: {
+        2025: {"sourceURL": "https://conferences.i-cav.org/2025/accepted/", "parser": "cav", "track": "Research Papers", "count": 51, "fallbackURL": "https://dblp.org/db/conf/cav/cav2025.xml", "fallbackPrefix": "conf/cav"},
+        2026: {"sourceURL": "https://conferences.i-cav.org/2026/accepted/", "parser": "cav", "track": "Research Papers", "count": 55, "fallbackURL": "https://dblp.org/db/conf/cav/cav2026.xml", "fallbackPrefix": "conf/cav"},
+      } },
+    "S&P": { name: "IEEE Symposium on Security and Privacy", field: "网络与信息安全",
+      editions: {
+        2025: {"sourceURL": "https://www.ieee-security.org/TC/SP2025/accepted-papers.html", "parser": "sp", "track": "Accepted Papers", "count": 255, "fallbackURL": "https://dblp.org/db/conf/sp/sp2025.xml", "fallbackPrefix": "conf/sp"},
+        2026: {"sourceURL": "https://www.ieee-security.org/TC/SP2026/accepted-papers.html", "parser": "sp", "track": "Accepted Papers", "count": 254, "fallbackURL": "https://dblp.org/db/conf/sp/sp2026.xml", "fallbackPrefix": "conf/sp"},
+      } },
+    "FOCS": { name: "IEEE Annual Symposium on Foundations of Computer Science", field: "计算机科学理论",
+      editions: {
+        2025: {"sourceURL": "https://focs.computer.org/2025/accepted-papers/", "parser": "focs", "track": "Accepted Papers", "count": 137, "fallbackURL": "https://dblp.org/db/conf/focs/focs2025.xml", "fallbackPrefix": "conf/focs"},
+        2026: {"sourceURL": "https://focs.computer.org/2026/accepted-papers/", "parser": "focs", "track": "Accepted Papers", "count": 174, "fallbackURL": "https://dblp.org/db/conf/focs/focs2026.xml", "fallbackPrefix": "conf/focs"},
+      } },
+    "ICSE": { name: "International Conference on Software Engineering", field: "软件工程/系统软件/程序设计语言",
+      editions: {
+        2025: {"sourceURL": "https://conf.researchr.org/track/icse-2025/icse-2025-research-track", "parser": "researchr", "track": "Research Track", "count": 245, "fallbackURL": "https://dblp.org/db/conf/icse/icse2025.xml", "fallbackPrefix": "conf/icse"},
+        2026: {"sourceURL": "https://conf.researchr.org/track/icse-2026/icse-2026-research-track", "parser": "researchr", "track": "Research Track", "count": 321, "fallbackURL": "https://dblp.org/db/conf/icse/icse2026.xml", "fallbackPrefix": "conf/icse"},
+      } },
+    "ISCA": { name: "International Symposium on Computer Architecture", field: "计算机体系结构/并行与分布计算/存储系统",
+      editions: {
+        2025: {"sourceURL": "https://www.iscaconf.org/isca2025/program/", "parser": "architecture", "track": "Main research sessions", "count": 131, "fallbackURL": "https://dblp.org/db/conf/isca/isca2025.xml", "fallbackPrefix": "conf/isca"},
+        2026: {"sourceURL": "https://www.iscaconf.org/isca2026/program/", "parser": "architecture", "track": "Main research sessions", "count": 161, "fallbackURL": "https://dblp.org/db/conf/isca/isca2026.xml", "fallbackPrefix": "conf/isca"},
+      } },
+    "MICRO": { name: "IEEE/ACM International Symposium on Microarchitecture", field: "计算机体系结构/并行与分布计算/存储系统",
+      editions: {
+        2025: {"sourceURL": "https://www.microarch.org/micro58/program/", "parser": "architecture", "track": "Main research sessions", "count": 123, "fallbackURL": "https://dblp.org/db/conf/micro/micro2025.xml", "fallbackPrefix": "conf/micro"},
+        2026: {"sourceURL": "https://www.microarch.org/micro59/program/", "parser": "architecture", "track": "Main research sessions", "count": 213, "fallbackURL": "https://dblp.org/db/conf/micro/micro2026.xml", "fallbackPrefix": "conf/micro"},
+      } },
+    "ASPLOS": { name: "International Conference on Architectural Support for Programming Languages and Operating Systems", field: "计算机体系结构/并行与分布计算/存储系统",
+      editions: {
+        2026: {"sourceURL": "https://www.asplos-conference.org/asplos2026/program/", "parser": "architecture", "track": "Main research sessions", "count": 168, "fallbackURL": "https://dblp.org/db/conf/asplos/asplos2026.xml", "fallbackPrefix": "conf/asplos"},
+        2025: {"sourceURL": "https://asplos-conference.org/asplos2025/program.html", "parser": "architecture", "track": "Main research sessions", "count": 184, "fallbackURL": "https://dblp.org/db/conf/asplos/asplos2025.xml", "fallbackPrefix": "conf/asplos"},
+      } },
+    "MobiCom": { name: "ACM International Conference on Mobile Computing and Networking", field: "计算机网络",
+      editions: {
+        2025: {"sourceURL": "https://www.sigmobile.org/mobicom/2025/accepted.html", "parser": "mobicom", "track": "Summer / Winter research papers", "count": 76, "fallbackURL": "https://dblp.org/db/conf/mobicom/mobicom2025.xml", "fallbackPrefix": "conf/mobicom"},
+        2026: {"sourceURL": "https://www.sigmobile.org/mobicom/2026/accepted.html", "parser": "mobicom", "track": "Summer / Winter research papers", "count": 88, "fallbackURL": "https://dblp.org/db/conf/mobicom/mobicom2026.xml", "fallbackPrefix": "conf/mobicom"},
+      } },
+    "LICS": { name: "ACM/IEEE Symposium on Logic in Computer Science", field: "计算机科学理论",
+      editions: {
+        2025: {"sourceURL": "https://lics.siglog.org/lics25/accepted.php", "parser": "lics", "track": "Accepted Papers", "count": 66, "fallbackURL": "https://dblp.org/db/conf/lics/lics2025.xml", "fallbackPrefix": "conf/lics"},
+        2026: {"sourceURL": "https://lics.siglog.org/lics26/accepted.php", "parser": "lics", "track": "Accepted Papers", "count": 82, "fallbackURL": "https://dblp.org/db/conf/lics/lics2026.xml", "fallbackPrefix": "conf/lics"},
+      } },
+    "INFOCOM": { name: "IEEE International Conference on Computer Communications", field: "计算机网络",
+      editions: {
+        2025: {"sourceURL": "https://infocom2025.ieee-infocom.org/program/accepted-paper-list-main-conference.html", "parser": "infocom", "track": "Main Conference Accepted Papers", "count": 272, "fallbackURL": "https://dblp.org/db/conf/infocom/infocom2025.xml", "fallbackPrefix": "conf/infocom"},
+        2026: {"sourceURL": "https://infocom2026.ieee-infocom.org/main-technical-program", "parser": "infocom", "track": "Main Technical Program", "count": 327, "fallbackURL": "https://dblp.org/db/conf/infocom/infocom2026.xml", "fallbackPrefix": "conf/infocom"},
+      } },
+    "HPDC": { name: "The International ACM Symposium on High-Performance Parallel and Distributed Computing", field: "计算机体系结构/并行与分布计算/存储系统",
+      editions: {
+        2025: {"sourceURL": "https://hpdc.sci.utah.edu/2025/program.html", "parser": "hpdc", "track": "Main conference research sessions", "count": 25, "fallbackURL": "https://dblp.org/db/conf/hpdc/hpdc2025.xml", "fallbackPrefix": "conf/hpdc"},
+        2026: {"sourceURL": "https://hpdc.sci.utah.edu/2026/program.html", "parser": "hpdc", "track": "Main conference research sessions", "count": 40, "fallbackURL": "https://dblp.org/db/conf/hpdc/hpdc2026.xml", "fallbackPrefix": "conf/hpdc"},
+      } },
+    "RTSS": { name: "IEEE Real-Time Systems Symposium", field: "交叉/综合/新兴",
+      editions: {
+        2025: {"sourceURL": "https://2025.rtss.org/program/index.html", "parser": "rtss", "track": "Main research sessions", "count": 43, "fallbackURL": "https://dblp.org/db/conf/rtss/rtss2025.xml", "fallbackPrefix": "conf/rtss"},
+        2026: {"sourceURL": "https://2026.rtss.org/program/program/", "parser": "rtss", "track": "Main research sessions", "count": 44, "fallbackURL": "https://dblp.org/db/conf/rtss/rtss2026.xml", "fallbackPrefix": "conf/rtss"},
+      } },
+    "CHI": { name: "ACM Conference on Human Factors in Computing Systems", field: "人机交互与普适计算",
+      editions: {
+        2025: {"sourceURL": "https://files.sigchi.org/conference/cache/10127/224/program", "parser": "sigchi", "track": "Paper", "count": 1249, "fallbackURL": "https://dblp.org/db/conf/chi/chi2025.xml", "fallbackPrefix": "conf/chi"},
+        2026: {"sourceURL": "https://files.sigchi.org/conference/cache/10142/86/program", "parser": "sigchi", "track": "Paper", "count": 1702, "fallbackURL": "https://dblp.org/db/conf/chi/chi2026.xml", "fallbackPrefix": "conf/chi"},
+      } },
+    "UIST": { name: "ACM Symposium on User Interface Software and Technology", field: "人机交互与普适计算",
+      editions: {
+        2025: {"sourceURL": "https://files.sigchi.org/conference/cache/10138/35/program", "parser": "sigchi", "track": "Paper", "count": 210, "fallbackURL": "https://dblp.org/db/conf/uist/uist2025.xml", "fallbackPrefix": "conf/uist"},
+        2026: {"sourceURL": "https://files.sigchi.org/conference/cache/10151/41/program", "parser": "sigchi", "track": "Paper", "count": 227, "fallbackURL": "https://dblp.org/db/conf/uist/uist2026.xml", "fallbackPrefix": "conf/uist"},
+      } },
+    "DAC": { name: "Design Automation Conference", field: "计算机体系结构/并行与分布计算/存储系统",
+      editions: {
+        2025: {"sourceURL": "https://62dac.conference-program.com/", "parser": "linklings", "track": "Research Manuscripts", "count": 419, "fallbackURL": "https://dblp.org/db/conf/dac/dac2025.xml", "fallbackPrefix": "conf/dac"},
+        2026: {"sourceURL": "https://63dac.conference-program.com/", "parser": "linklings", "track": "Research Manuscripts", "count": 543, "fallbackURL": "https://dblp.org/db/conf/dac/dac2026.xml", "fallbackPrefix": "conf/dac"},
+      } },
+    "SC": { name: "International Conference for High Performance Computing, Networking, Storage, and Analysis", field: "计算机体系结构/并行与分布计算/存储系统",
+      editions: {
+        2025: {"sourceURL": "https://sc25.conference-program.com/", "parser": "linklings", "track": "Technical Papers", "count": 136, "fallbackURL": "https://dblp.org/db/conf/sc/sc2025.xml", "fallbackPrefix": "conf/sc"},
+        2026: {"sourceURL": "https://sc26.supercomputing.org/proceedings/papers/index.html", "parser": "scarchive", "track": "Technical Papers", "count": 149, "fallbackURL": "https://dblp.org/db/conf/sc/sc2026.xml", "fallbackPrefix": "conf/sc"},
+      } },
+    "SODA": { name: "ACM-SIAM Symposium on Discrete Algorithms", field: "计算机科学理论",
+      editions: {
+        2025: {"sourceURL": "https://www.siam.org/conferences-events/past-event-archive/soda25/program/accepted-papers/", "parser": "soda", "track": "Accepted Papers", "count": 192, "fallbackURL": "https://api.crossref.org/works?filter=isbn:9781611978322&rows=250&select=DOI,title,author,ISBN,type", "fallbackPrefix": "conf/soda"},
+        2026: {"sourceURL": "https://www.siam.org/conferences-events/past-event-archive/soda26/program/accepted-papers/", "parser": "soda", "track": "Accepted Papers", "count": 243, "fallbackURL": "https://api.crossref.org/works?filter=isbn:9781611978971&rows=250&select=DOI,title,author,ISBN,type", "fallbackPrefix": "conf/soda"},
+      } },
+    "ACM SIGOPS ATC": { name: "ACM SIGOPS Annual Technical Conference", field: "计算机体系结构/并行与分布计算/存储系统",
+      editions: {
+        2026: {"sourceURL": "https://atc.sigops.org/2026/accepted.html", "parser": "atc", "track": "All Accepted Papers", "count": 135, "fallbackURL": "https://api.crossref.org/works?filter=prefix:10.1145,from-pub-date:2026-01-01,type:proceedings-article&query.container-title=Proceedings%20of%20the%202026%20ACM%20SIGOPS%20Annual%20Technical%20Conference&rows=250&select=DOI,title,author,container-title,type", "fallbackPrefix": "conf/usenix"},
+      } },
+    "OOPSLA": { name: "Conference on Object-Oriented Programming Systems, Languages,and Applications", field: "软件工程/系统软件/程序设计语言",
+      editions: {
+        2025: {"sourceURL": "https://2025.splashcon.org/track/OOPSLA", "parser": "researchr", "track": "OOPSLA", "count": 211, "fallbackURL": "https://dblp.org/db/journals/pacmpl/pacmpl9.xml", "fallbackPrefix": "journals/pacmpl", "fallbackIssues": ["OOPSLA1", "OOPSLA2"]},
+        2026: {"sourceURL": "https://2026.splashcon.org/track/splash-2026/oopsla-2026", "parser": "researchr", "track": "OOPSLA", "count": 170, "fallbackURL": "https://dblp.org/db/journals/pacmpl/pacmpl10.xml", "fallbackPrefix": "journals/pacmpl", "fallbackIssues": ["OOPSLA1", "OOPSLA2"]},
+      } },
+    "CSCW": { name: "ACM Conference on Computer Supported Cooperative Work and Social Computing", field: "人机交互与普适计算",
+      editions: {
+        2025: {"sourceURL": "https://files.sigchi.org/conference/cache/10140/49/program", "parser": "sigchi", "track": "Paper", "count": 456, "fallbackURL": "https://dblp.org/db/journals/pacmhci/pacmhci9.xml", "fallbackPrefix": "journals/pacmhci", "fallbackIssues": ["2", "7", "CSCW1", "CSCW2"]},
+        2026: {"sourceURL": "https://files.sigchi.org/conference/cache/10156/53/program", "parser": "sigchi", "track": "Paper", "count": 172, "fallbackURL": "https://dblp.org/db/journals/pacmhci/pacmhci10.xml", "fallbackPrefix": "journals/pacmhci", "fallbackIssues": ["2", "7", "CSCW1", "CSCW2"]},
+      } },
+    "UbiComp": { name: "ACM International Joint Conference on Pervasive and Ubiquitous Computing", field: "人机交互与普适计算",
+      editions: {
+        2025: {"sourceURL": "https://ubicomp.org/ubicomp-iswc-2025/program/", "parser": "ubicomp", "track": "IMWUT Paper presentations", "count": 179, "fallbackURL": "https://dblp.org/db/journals/imwut/imwut9.xml", "fallbackPrefix": "journals/imwut", "fallbackIssues": ["1", "2", "3"]},
+        2026: {"sourceURL": "https://www.ubicomp.org/ubicomp-iswc-2026/accepted-papers/", "parser": "ubicomp", "track": "IMWUT Paper presentations", "count": 233, "fallbackURL": "https://dblp.org/db/journals/imwut/imwut10.xml", "fallbackPrefix": "journals/imwut", "fallbackIssues": ["1", "2", "3"]},
+      } },
+    "SIGGRAPH": { name: "ACM Special Interest Group on Computer Graphics", field: "计算机图形学与多媒体",
+      editions: {
+        2026: {"sourceURL": "https://s2026.conference-schedule.org/?filter1=sstype132", "parser": "linklings", "track": "SIGGRAPH Technical Papers", "count": 309, "fallbackURL": "https://dblp.org/db/conf/siggraph/siggraph2026.xml", "fallbackPrefix": "conf/siggraph"},
+      } },
+    "VR": { name: "IEEE Conference on Virtual Reality and 3D User Interfaces", field: "计算机图形学与多媒体",
+      editions: {
+        2025: {"sourceURL": "https://ieeevr.org/2025/program/papers/", "parser": "ieeevr", "track": "IEEE VR Paper Sessions", "count": 211, "fallbackURL": "https://dblp.org/db/conf/vr/vr2025.xml", "fallbackPrefix": "conf/vr"},
+        2026: {"sourceURL": "https://ieeevr.org/2026/program/papers/", "parser": "ieeevr", "track": "IEEE VR Paper Sessions", "count": 228, "fallbackURL": "https://dblp.org/db/conf/vr/vr2026.xml", "fallbackPrefix": "conf/vr"},
+      } },
+  };
   // Security cycle links are discovered on its official homepage.
   const SYSTEMS_SOURCES = {
     "FAST": { 2025: { sourceURL: "https://www.usenix.org/conference/fast25/technical-sessions", usenix: true } },
@@ -114,7 +258,52 @@ var Search4PaperCore = (() => {
     "NDSS": { 2025: { sourceURL: "https://www.ndss-symposium.org/ndss2025/accepted-papers/", cycles: ["summer-cycle-2025", "fall-cycle-2025"] } },
     "SIGCOMM": { 2025: { sourceURL: "https://conferences.sigcomm.org/sigcomm/2025/accepted-papers/" } },
     "FSE": { 2025: { sourceURL: "https://conf.researchr.org/track/fse-2025/fse-2025-research-papers" } },
+    PLDI: {
+      2025: { sourceURL: "https://pldi25.sigplan.org/track/pldi-2025-papers", researchTrack: "PLDI Research Papers" },
+      2026: { sourceURL: "https://pldi26.sigplan.org/track/pldi-2026-papers", researchTrack: "PLDI Research Papers" },
+    },
+    POPL: {
+      2025: { sourceURL: "https://popl25.sigplan.org/track/POPL-2025-popl-research-papers", researchTrack: "POPL",
+        excludedEvents: ["SIGPLAN Awards, PC Chair's Report, and Business Meeting", "Welome from the general chair"] },
+      2026: { sourceURL: "https://popl26.sigplan.org/track/POPL-2026-popl-research-papers", researchTrack: "POPL" },
+    },
+    ISSTA: {
+      2025: { sourceURL: "https://conf.researchr.org/track/issta-2025/issta-2025-papers", researchTrack: "Research Papers" },
+      2026: { sourceURL: "https://conf.researchr.org/track/issta-2026/issta-2026-research-papers", researchTrack: "Research papers" },
+    },
+    STOC: {
+      2025: { sourceURL: "https://acm-stoc.org/stoc2025/toc.html", proceedingsDOI: "10.1145/3717823" },
+      2026: { sourceURL: "https://acm-stoc.org/stoc2026/toc.html", proceedingsDOI: "10.1145/3798129" },
+    },
+    "IEEE VIS": {
+      2025: { sourceURL: "https://ieeexplore.ieeevis.org/year/2025/program/papers.json" },
+      2026: { sourceURL: "https://ieeevis.org/year/2026/program/content/" },
+    },
   };
+  for (const [name, entry] of Object.entries(CONFERENCE_EDITIONS)) SYSTEMS_SOURCES[name] = entry.editions;
+  for (const year of [2025, 2026]) {
+    for (const conference of ["PLDI", "POPL", "ISSTA"]) {
+      const journal = conference === "ISSTA" ? "pacmse" : "pacmpl";
+      const volume = year - (conference === "ISSTA" ? 2023 : 2016);
+      SYSTEMS_SOURCES[conference][year].fallbackURL = `https://dblp.org/db/journals/${journal}/${journal}${volume}.xml`;
+    }
+    SYSTEMS_SOURCES.STOC[year].fallbackURL = `https://dblp.org/db/conf/stoc/stoc${year}.xml`;
+    const vis = SYSTEMS_SOURCES["IEEE VIS"][year];
+    const mirror = new URL(vis.sourceURL);
+    mirror.hostname = "vispubdata.ieeevis.org";
+    vis.fallbackURL = mirror.href;
+  }
+  for (const [conference, year, parts] of [["CAV", 2025, 4], ["CAV", 2026, 3], ["FM", 2026, 2]]) {
+    const config = SYSTEMS_SOURCES[conference][year];
+    config.fallbackParts = Array.from({ length: parts }, (_, i) => config.fallbackURL.replace(/\.xml$/, `-${i + 1}.xml`));
+    config.fallbackURL = config.fallbackParts[0];
+  }
+  SYSTEMS_SOURCES.DAC[2025].warning = "技术日程列出 419 篇 Research Manuscripts，官方录用公告列出 420 个 ID。";
+  SYSTEMS_SOURCES.RTSS[2025].warning = "官方研究场次列出 43 篇论文，初始有条件录用公告为 44 篇。";
+  for (const year of [2025, 2026]) {
+    const config = SYSTEMS_SOURCES.UbiComp[year];
+    config.fallbackParts = [config.fallbackURL, `https://dblp.org/db/journals/imwut/imwut${year - 2017}.xml`];
+  }
   // 2026 official lists checked on 2026-09-29. Keep the 2025 cache identities intact.
   DATABASE_SOURCES.SIGMOD[2026] = { sourceURL: "https://2026.sigmod.org/sigmod_papers.shtml",
     rounds: ["round4", "round3", "round2", "round1"] };
@@ -142,6 +331,14 @@ var Search4PaperCore = (() => {
   CONFERENCE_CATEGORIES["NDSS"] = { field: "网络与信息安全", type: "会议", rank: "A" };
   CONFERENCE_CATEGORIES["SIGCOMM"] = { field: "计算机网络", type: "会议", rank: "A" };
   CONFERENCE_CATEGORIES["FSE"] = { field: "软件工程/系统软件/程序设计语言", type: "会议", rank: "A" };
+  for (const conference of ["PLDI", "POPL", "ISSTA"]) {
+    CONFERENCE_CATEGORIES[conference] = { field: "软件工程/系统软件/程序设计语言", type: "会议", rank: "A" };
+  }
+  CONFERENCE_CATEGORIES.STOC = { field: "计算机科学理论", type: "会议", rank: "A" };
+  CONFERENCE_CATEGORIES["IEEE VIS"] = { field: "计算机图形学与多媒体", type: "会议", rank: "A" };
+  for (const [name, entry] of Object.entries(CONFERENCE_EDITIONS)) {
+    CONFERENCE_CATEGORIES[name] = { field: entry.field, type: "会议", rank: "A" };
+  }
   CONFERENCE_CATEGORIES["WWW"] = { field: "交叉/综合/新兴", type: "会议", rank: "A" };
   CONFERENCE_CATEGORIES["IJCAI"] = { field: "人工智能", type: "会议", rank: "B" };
   CONFERENCE_CATEGORIES["ACM MM"] = { field: "计算机图形学与多媒体", type: "会议", rank: "A" };
@@ -167,6 +364,11 @@ var Search4PaperCore = (() => {
     "SIGCOMM": "ACM SIGCOMM Conference",
     "FSE": "ACM International Conference on the Foundations of Software Engineering (FSE)",
 
+    PLDI: "ACM SIGPLAN Conference on Programming Language Design and Implementation",
+    POPL: "ACM SIGPLAN Symposium on Principles of Programming Languages",
+    ISSTA: "ACM SIGSOFT International Symposium on Software Testing and Analysis",
+    STOC: "ACM Symposium on Theory of Computing",
+    "IEEE VIS": "IEEE Visualization Conference",
     SIGMOD: "ACM SIGMOD Conference",
     KDD: "ACM SIGKDD Conference on Knowledge Discovery and Data Mining",
     SIGIR: "International ACM SIGIR Conference on Research and Development in Information Retrieval",
@@ -190,8 +392,11 @@ var Search4PaperCore = (() => {
     ECCV: "European Conference on Computer Vision",
     EMNLP: "Conference on Empirical Methods in Natural Language Processing"
   };
+  for (const [name, entry] of Object.entries(CONFERENCE_EDITIONS)) CONFERENCE_NAMES[name] = entry.name;
   function sourceName(conference) {
     if (JOURNAL_SOURCES[conference]) return conference === "JMLR" ? "JMLR 官方论文库" : "Crossref（IEEE 登记书目）";
+    if (conference === "STOC") return "STOC Official Proceedings";
+    if (conference === "IEEE VIS") return "IEEE VIS Official Program";
     if (SYSTEMS_SOURCES[conference]) return `${conference} Official Research Papers`;
     if (DATABASE_SOURCES[conference]) return conference === "VLDB" ? "PVLDB Official Research Papers"
       : conference === "KDD" ? "KDD Research Track (OpenReview / Official List)" : `${conference} Official Research Papers`;
@@ -232,11 +437,17 @@ var Search4PaperCore = (() => {
       FAST: "主会研究论文", NSDI: "主会研究论文", OSDI: "主会研究论文",
       "USENIX Security": "主会研究论文；周期名单会单独标注", CCS: "两周期研究论文",
       NDSS: "Summer / Fall 两周期主会论文", SIGCOMM: "Full papers（Research / Experience）；2026 采用最终日程",
-      FSE: "Research Papers；不含 Industry、Journal First 等轨道", ICDE: "Research Papers"
+      FSE: "Research Papers；不含 Industry、Journal First 等轨道", ICDE: "Research Papers",
+      PLDI: "官方 PLDI Research Papers 录用名单", POPL: "官方 POPL Research Papers 录用名单；排除会务活动",
+      ISSTA: "官方 Research Papers 录用名单（含该轨 Experience Papers）",
+      STOC: "会议官网正式论文集；保留摘要与 ACM DOI",
+      "IEEE VIS": "官方日程 VIS Full Papers；排除受邀 TVCG、短文和附属活动"
     };
     if (configs || conference === "ICDE") {
       const years = configs ? Object.keys(configs).map(Number).sort((a, b) => a - b) : [2025, 2026];
-      return { years, label: years.join("、"), scope: scopes[conference], conditional: false };
+      return { years, label: years.join("、"), scope: (scopes[conference] || Object.values(configs)[0].track) + (SYSTEMS_SOURCES[conference]?.[years[0]]?.fallbackURL
+        ? ({ "IEEE VIS": "；主站失败时读取官方镜像", SODA: "；官网失败时回退 Crossref 出版书目", "ACM SIGOPS ATC": "；官网失败时回退 Crossref 出版书目" }[conference]
+          || "；官网失败时回退 DBLP 出版书目") : ""), conditional: false };
     }
     const firstYear = { AAAI: 2010, EMNLP: 2007, CVPR: 2013, ICCV: 2013, ECCV: 2018 }[conference] || 2000;
     const parity = conference === "ICCV" ? 1 : conference === "ECCV" ? 0 : null;
@@ -434,9 +645,21 @@ var Search4PaperCore = (() => {
       }
       if (SYSTEMS_SOURCES[conference]) {
         const config = SYSTEMS_SOURCES[conference][year], provenance = paper.sourceMetadata;
+        if (config?.fallbackURL && paper.sourceURL === config.fallbackURL) {
+          const expectedMode = conference === "IEEE VIS" ? "final-program" : ["SODA", "ACM SIGOPS ATC"].includes(conference) ? "crossref-fallback" : "dblp-fallback";
+          const sourceURLs = config.fallbackParts || [config.fallbackURL];
+          if (paper.source !== conference.toLowerCase().replace(/ /g, "-") || !paper.authors.length
+              || !paper.id.startsWith(`${year}:`) || provenance?.mode !== expectedMode
+              || !Array.isArray(provenance.urls) || provenance.urls.length !== sourceURLs.length
+              || provenance.urls.some((url, index) => url !== sourceURLs[index])
+              || typeof provenance.officialError !== "string" || !provenance.officialError || !paper.retrievalWarning) {
+            throw new Error(`${conference} 缓存回退来源或年份归属异常。`);
+          }
+          continue;
+        }
         if (!config || paper.source !== conference.toLowerCase().replace(/ /g, "-") || !paper.authors.length
           || paper.sourceURL !== config.sourceURL || !paper.id.startsWith(`${year}:`)
-          || !provenance || !["final-program", "accepted-cycles", "accepted-papers"].includes(provenance.mode)
+          || !provenance || !["final-program", "accepted-cycles", "accepted-papers", ...(config.proceedingsDOI ? ["proceedings"] : [])].includes(provenance.mode)
           || !Array.isArray(provenance.urls) || !provenance.urls.length
           || provenance.urls.some(url => {
             if (url === config.sourceURL || url === config.dataURL) return false;
@@ -558,7 +781,10 @@ var Search4PaperCore = (() => {
       if (line.startsWith("OpenReview ID: ")) keys.add("openreview:" + line.slice(15).trim());
       if (line.startsWith("DOI: ")) addDOI(line.slice(5));
       if (/^OpenAlex ID: W\d+$/.test(line)) keys.add("openalex:" + line.slice(13).trim());
-      if (/^Source ID: (aaai|acl|cvf|ecva|iacr|icde|ijcai|acmmm|icra|iros|sigmod|kdd|sigir|vldb|fast|nsdi|osdi|usenix-security|ccs|ndss|sigcomm|fse|jmlr|crossref-journal):/.test(line)) keys.add("source:" + line.slice(11).trim());
+      if (Object.keys(CONFERENCE_EDITIONS).some(name => line.startsWith(`Source ID: ${name.toLowerCase().replace(/ /g, "-")}:`))) {
+        keys.add("source:" + line.slice(11).trim());
+      }
+      if (/^Source ID: (aaai|acl|cvf|ecva|iacr|icde|ijcai|acmmm|icra|iros|sigmod|kdd|sigir|vldb|fast|nsdi|osdi|usenix-security|ccs|ndss|sigcomm|fse|pldi|popl|issta|stoc|ieee-vis|jmlr|crossref-journal):/.test(line)) keys.add("source:" + line.slice(11).trim());
     }
     return keys;
   }

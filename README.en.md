@@ -2,7 +2,7 @@
 
 **Give your AI agent a systematic way to search the literature.**
 
-[中文](README.md) · [Agent quick start](docs/agent-guide.md) · [Zotero v0.1.8](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.8/search4paper-0.1.8.xpi) · [Release notes](https://github.com/maojianhuan/search4paper/releases/tag/zotero-v0.1.8)
+[中文](README.md) · [Agent quick start](docs/agent-guide.md) · [Zotero v0.1.9](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.9/search4paper-0.1.9.xpi) · [Release notes](https://github.com/maojianhuan/search4paper/releases/tag/zotero-v0.1.9)
 
 I started search4paper because the AI literature searches I used kept missing relevant papers. It gives **Codex and other agents that can run commands** tools to collect paper records, search explicit venues and years, and inspect source evidence before writing a review.
 
@@ -36,11 +36,11 @@ python -m code.query_research_topic --help
 
 Prefer to browse and organize papers yourself? The **Zotero 10 plugin** adds search, abstract previews, citation counts, discovery graphs, full-text lookup and GitHub repository checks.
 
-1. Download [search4paper-0.1.8.xpi](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.8/search4paper-0.1.8.xpi).
+1. Download [search4paper-0.1.9.xpi](https://github.com/maojianhuan/search4paper/releases/download/zotero-v0.1.9/search4paper-0.1.9.xpi).
 2. Open **Tools → Plugins → ⚙ → Install Plugin From File** and select the XPI.
 3. Restart Zotero, then open **Tools → search4paper**.
 
-The plugin currently has a **Chinese interface** and supports **30 conferences and 3 journals**, with venue/year limits. It requires no Python or local server. [Supported sources and years →](zotero-plugin/README.md#支持的来源和年份)
+The plugin currently has a **Chinese interface** and supports **64 conferences and 3 journals**, with venue/year limits. It requires no Python or local server. [Supported sources and years →](zotero-plugin/README.md#支持的来源和年份)
 
 ## Documentation
 

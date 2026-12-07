@@ -84,6 +84,78 @@ class IEEEVisAdapterTests(unittest.TestCase):
 
 
 class OfficialListAndJournalFilterTests(unittest.TestCase):
+    def test_pldi_uses_dblp_issue_only_after_official_failure(self):
+        spec = crawler.CONFERENCE_SPECS["PLDI"]
+        xml = b"""<dblpcites>
+          <r><article key="journals/pacmpl/example"><title>A PLDI Paper</title>
+          <author>Alice Example</author><year>2025</year><volume>9</volume><number>PLDI</number>
+          <ee>https://doi.org/10.1145/123</ee></article></r>
+          <r><article key="journals/pacmpl/other"><title>A POPL Paper</title>
+          <author>Bob Example</author><year>2025</year><volume>9</volume><number>POPL</number></article></r>
+        </dblpcites>"""
+        official = "https://pldi25.sigplan.org/track/pldi-2025-papers"
+        dblp = "https://dblp.org/db/journals/pacmpl/pacmpl9.xml"
+        calls = []
+
+        def request(url, **kwargs):
+            calls.append(url)
+            if url == official:
+                raise RuntimeError("official list unavailable")
+            self.assertEqual(url, dblp)
+            return xml, {"url": dblp}
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(crawler, "request_bytes", request):
+            manifest, rows, _ = crawler.build_official_then_dblp_outputs(Path(directory), spec=spec, year=2025)
+        self.assertEqual(calls, [official, dblp])
+        self.assertEqual([row["title"] for row in rows], ["A PLDI Paper"])
+        self.assertEqual(manifest["source_kind"], "dblp_fallback")
+        self.assertEqual(manifest["source_attempts"][0]["error"], "official list unavailable")
+
+    def test_sc_schedule_reads_author_records_and_excludes_award_presentations(self):
+        spec = crawler.CONFERENCE_SPECS["SC"]
+        url = "https://sc25.conference-program.com/"
+        path = "/wp-content/linklings_snippets/wp_program_view_all_2025-11-19.txt?v=1"
+        main = f'<div conference="SC" event="sc25"><div class="post-load tablesched" date="2025-11-19" source="{path}">'.encode()
+        paper = b"""<td class="title-speakers-td"><a data-link-type="program.pap10.presentation"
+href="/?id=pap10">A full paper</a><div class="author speakers-line">
+<a data-link-type="program.pap10.person">Alice Example</a></div></td>""".replace(b'\n', b' ')
+        award = paper.replace(b"pap10", b"gb10")
+        snippet = paper + paper + award + b"<!-- date_disp_table END -->"
+        seen = []
+
+        def request(address, **kwargs):
+            seen.append(address)
+            return (main if address == url else snippet), {"url": address}
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(crawler, "request_bytes", request):
+            rows, _, _ = crawler.fetch_linklings_papers(
+                Path(directory), spec=spec, year=2025, edition=(url, "linklings", "Technical Papers", 1)
+            )
+        self.assertEqual(seen, [url, url.rstrip("/") + path])
+        self.assertEqual([(row["title"], row["authors"]) for row in rows], [("A full paper", "Alice Example")])
+
+    def test_cav_dblp_fallback_resolves_every_verified_proceedings_volume(self):
+        spec = crawler.CONFERENCE_SPECS["CAV"]
+        for year, parts in ((2025, 4), (2026, 3)):
+            urls, _ = crawler.dblp_volume_urls(Path("."), spec=spec, year=year)
+            self.assertEqual(urls, [
+                f"https://dblp.org/db/conf/cav/cav{year}-{part}.xml" for part in range(1, parts + 1)
+            ])
+
+    def test_ubicomp_fallback_assigns_prior_imwut_issue_to_the_conference_year(self):
+        spec = crawler.CONFERENCE_SPECS["UBICOMP"]
+        prior = "https://dblp.org/db/journals/imwut/imwut9.xml"
+        xml = """<article key="journals/imwut/example"><title>A regular paper</title>
+          <author>Alice Example</author><year>2025</year><volume>9</volume><number>{issue}</number></article>"""
+        from xml.etree import ElementTree
+        row, _ = crawler.normalize_dblp_record(
+            ElementTree.fromstring(xml.format(issue=4)), spec=spec, year=2026, volume_url=prior
+        )
+        self.assertEqual(row["year"], 2026)
+        self.assertIsNone(crawler.normalize_dblp_record(
+            ElementTree.fromstring(xml.format(issue=3)), spec=spec, year=2026, volume_url=prior
+        ))
+
     def test_sigir_parser_keeps_only_the_full_paper_section(self):
         raw = b"""
         <h2 id="full-papers">Full Papers</h2>

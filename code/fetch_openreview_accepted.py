@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import hashlib
 import html
 import json
@@ -304,7 +305,9 @@ CONFERENCE_SPECS: dict[str, ConferenceSpec] = {
     ),
     "PLDI": ConferenceSpec(
         key="PLDI", display_name="ACM SIGPLAN Conference on Programming Language Design and Implementation",
-        source_kind="dblp",
+        source_kind="official_then_dblp",
+        official_adapter="researchr_accepted_html",
+        official_url_templates=("https://pldi{year_short}.sigplan.org/track/pldi-{year}-papers",),
         dblp_collection="journals/pacmpl", dblp_volume_prefix="pacmpl",
         dblp_journal_issues=(
             DblpJournalIssue(
@@ -316,7 +319,9 @@ CONFERENCE_SPECS: dict[str, ConferenceSpec] = {
     ),
     "POPL": ConferenceSpec(
         key="POPL", display_name="ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages",
-        source_kind="dblp",
+        source_kind="official_then_dblp",
+        official_adapter="researchr_accepted_html",
+        official_url_templates=("https://popl{year_short}.sigplan.org/track/POPL-{year}-popl-research-papers",),
         dblp_collection="journals/pacmpl", dblp_volume_prefix="pacmpl",
         dblp_journal_issues=(
             DblpJournalIssue(
@@ -328,7 +333,9 @@ CONFERENCE_SPECS: dict[str, ConferenceSpec] = {
     ),
     "ISSTA": ConferenceSpec(
         key="ISSTA", display_name="International Symposium on Software Testing and Analysis",
-        source_kind="dblp",
+        source_kind="official_then_dblp",
+        official_adapter="researchr_accepted_html",
+        official_url_templates=("https://conf.researchr.org/track/issta-{year}/issta-{year}-research-papers",),
         dblp_collection="journals/pacmse", dblp_volume_prefix="pacmse",
         dblp_journal_issues=(
             DblpJournalIssue(
@@ -340,7 +347,7 @@ CONFERENCE_SPECS: dict[str, ConferenceSpec] = {
     ),
     "OOPSLA": ConferenceSpec(
         key="OOPSLA", display_name="Conference on Object-Oriented Programming Systems, Languages, and Applications",
-        source_kind="dblp",
+        source_kind="official_then_dblp",
         dblp_collection="journals/pacmpl", dblp_volume_prefix="pacmpl",
         dblp_journal_issues=(
             DblpJournalIssue(
@@ -359,13 +366,13 @@ CONFERENCE_SPECS: dict[str, ConferenceSpec] = {
             DblpJournalIssue(
                 "https://dblp.org/db/journals/pacmhci/pacmhci{journal_volume}.xml",
                 journal_volume_year_offset=-2016,
-                issue_numbers=("2", "7"),
+                issue_numbers=("2", "7", "CSCW1", "CSCW2"),
             ),
         ),
     ),
     "UBICOMP": ConferenceSpec(
         key="UBICOMP", display_name="ACM International Joint Conference on Pervasive and Ubiquitous Computing",
-        source_kind="dblp",
+        source_kind="official_then_dblp",
         dblp_collection="journals/imwut", dblp_volume_prefix="imwut",
         # The annual UbiComp technical programme comprises IMWUT V(n-1) N4
         # plus Vn N1--N3.  Order the current volume first so a sampled record
@@ -428,6 +435,13 @@ CONFERENCE_SPECS: dict[str, ConferenceSpec] = {
         # CCS research papers are long-form; this excludes the published
         # demo/poster/doctoral descriptions that share the proceedings volume.
         dblp_min_page_count=6,
+    ),
+    "STOC": ConferenceSpec(
+        key="STOC", display_name="ACM Symposium on Theory of Computing",
+        source_kind="official_then_dblp",
+        dblp_collection="conf/stoc", dblp_volume_prefix="stoc",
+        official_adapter="stoc_proceedings_html",
+        official_url_templates=("https://acm-stoc.org/stoc{year}/toc.html",),
     ),
     "IEEE_VIS": ConferenceSpec(
         key="IEEE_VIS", display_name="IEEE Visualization Conference",
@@ -738,6 +752,7 @@ def request_bytes(
     *,
     timeout: int = 90,
     retries: int = 4,
+    accept_gzip: bool = False,
 ) -> tuple[bytes, dict[str, str]]:
     """Fetch a public URL with bounded retries and return bytes plus headers."""
     last_error: Exception | None = None
@@ -753,10 +768,13 @@ def request_bytes(
                 req = Request(current_url, headers={
                     "User-Agent": USER_AGENT,
                     "Accept": "application/json,text/plain;q=0.9,*/*;q=0.1",
+                    **({"Accept-Encoding": "gzip"} if accept_gzip else {}),
                 })
                 open_request = opener.open if is_dblp else urlopen
                 with open_request(req, timeout=timeout) as response:
                     raw = response.read()
+                    if accept_gzip and response.headers.get("Content-Encoding") == "gzip":
+                        raw = gzip.decompress(raw)
                     headers = {
                         "url": response.geturl(),
                         "status": str(getattr(response, "status", 200)),
@@ -795,7 +813,7 @@ def request_bytes(
         # It is an ``OSError`` rather than a ``URLError`` on CPython, so treat
         # it as a retryable transport failure instead of aborting a whole
         # multi-conference validation run.
-        except (URLError, TimeoutError, OSError, IncompleteRead) as exc:
+        except (URLError, TimeoutError, OSError, IncompleteRead, EOFError) as exc:
             last_error = exc
         if attempt + 1 < retries:
             time.sleep(2**attempt)
@@ -1470,9 +1488,11 @@ def official_raw_snapshot(
     *,
     filename: str,
     url: str,
+    accept_gzip: bool = False,
 ) -> tuple[bytes, dict[str, Any]]:
     # A fallback candidate must not hold up the durable source for minutes.
-    raw, headers = request_bytes(url, timeout=30, retries=2)
+    transport = {"accept_gzip": True} if accept_gzip else {}
+    raw, headers = request_bytes(url, timeout=30, retries=2, **transport)
     path = raw_dir / filename
     write_bytes(path, raw)
     return raw, {
@@ -1612,7 +1632,7 @@ def fetch_cvf_openaccess(
 
 
 def fetch_ieee_vis_json(
-    raw_dir: Path, *, spec: ConferenceSpec, year: int
+    raw_dir: Path, *, spec: ConferenceSpec, year: int, url: str | None = None
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Read IEEE VIS main papers from its public program JSON export.
 
@@ -1624,7 +1644,7 @@ def fetch_ieee_vis_json(
     urls = official_template_urls(spec, year)
     if len(urls) != 1:
         raise RuntimeError("IEEE VIS JSON adapter requires exactly one URL template")
-    url = urls[0]
+    url = url or urls[0]
     raw, source = official_raw_snapshot(
         raw_dir, filename=f"ieee_vis_{year}_papers.json", url=url
     )
@@ -1662,12 +1682,15 @@ def fetch_ieee_vis_json(
             for author in authors_value
         ]
         authors = [author for author in authors if author]
+        if year == 2025:
+            timestamp = str(record.get("time_stamp", ""))
+            if timestamp and not timestamp.startswith(f"{year}-"):
+                raise RuntimeError(f"IEEE VIS program contains a different edition than {year}")
+            if not title or not record_id or not authors:
+                raise RuntimeError(f"IEEE VIS {year} Full Papers record lacks title, ID or authors")
         if not title or not record_id or not authors:
             continue
-        detail_url = (
-            f"https://ieeexplore.ieeevis.org/year/{year}/program/"
-            f"paper_{record_id}.html"
-        )
+        detail_url = urljoin(url, f"paper_{record_id}.html")
         external_link = clean_normalized_text(str(record.get("external_paper_link") or ""))
         pdf_link = clean_normalized_text(str(record.get("pdf_url") or ""))
         paper_url = external_link or pdf_link or detail_url
@@ -1700,6 +1723,109 @@ def fetch_ieee_vis_json(
     rows, rich_rows = deduplicate_bibliographic_rows(rows, rich_rows)
     if not rows:
         raise RuntimeError(f"IEEE VIS has no public full-paper records for {year}.")
+    return rows, rich_rows, [source]
+
+
+def fetch_ieee_vis_program_html(
+    raw_dir: Path, *, spec: ConferenceSpec, year: int, url: str
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    raw, source = official_raw_snapshot(raw_dir, filename=f"ieee_vis_{year}_program.html", url=url)
+    page = raw.decode("utf-8")
+    if not re.search(rf"<title>[^<]*IEEE VIS {year}</title>", page):
+        raise RuntimeError(f"IEEE VIS program does not identify the {year} edition")
+    count = re.search(r'data-type-filter="full"[^>]*>.*?class="u-filter-count">(\d+)</span>', page, re.S)
+    if not count:
+        raise RuntimeError("IEEE VIS program lacks the Full Papers count")
+    rows, rich_rows = [], []
+    for attrs, body in re.findall(r"<article\b([^>]*)>(.*?)</article>", page, re.S):
+        if 'data-program-card="true"' not in attrs or 'data-type="full"' not in attrs:
+            continue
+        data = dict(re.findall(r'data-([a-z-]+)="([^"]*)"', attrs))
+        link = re.search(r'<a class="program-card__title-link" href="([^"]+)"[^>]*>(.*?)</a>', body, re.S)
+        authors = [strip_html_fragment(name) for name in re.findall(
+            r'<a class="program-card__person-link"[^>]*>(.*?)</a>', body, re.S
+        )]
+        record_id = data.get("paper-id", "")
+        if (not link or not re.fullmatch(r"[a-f0-9-]+", record_id, re.I)
+                or data.get("event-key") != "v-full" or not authors or not all(authors)
+                or urljoin(url, link[1]) != urljoin(url, record_id)):
+            raise RuntimeError(f"Invalid IEEE VIS {year} Full Papers record")
+        detail = urljoin(url, link[1])
+        title = strip_html_fragment(link[2])
+        if not title:
+            raise RuntimeError(f"Missing IEEE VIS {year} paper title")
+        row = bibliographic_csv_row(
+            spec=spec, year=year, source_type="official_ieee_vis_program",
+            source_id=f"IEEE_VIS_PROGRAM:{year}:full_papers",
+            source_record_id=f"ieee_vis:{year}:{record_id}", source_url=detail,
+            title=title, authors=authors, booktitle=f"IEEE VIS {year}",
+            paper_url=detail, track="VIS Full Papers",
+        )
+        row["abstract"] = clean_normalized_text(html.unescape(data.get("abstract", "")))
+        row["keywords"] = clean_normalized_text(html.unescape(data.get("keywords-label", "")))
+        rows.append(row)
+        rich_rows.append({"normalized": row, "official_ieee_vis_record": data})
+    if not rows or len(rows) != int(count[1]) or len({row["source_record_id"] for row in rows}) != len(rows):
+        raise RuntimeError("IEEE VIS Full Papers records do not match the official count")
+    return rows, rich_rows, [source]
+
+
+def fetch_ieee_vis_preferred(
+    raw_dir: Path, *, spec: ConferenceSpec, year: int
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    if year == 2025:
+        primary = official_template_urls(spec, year)[0]
+        fetch = fetch_ieee_vis_json
+    else:
+        primary = f"https://ieeevis.org/year/{year}/program/content/"
+        fetch = fetch_ieee_vis_program_html
+    mirror = urlparse(primary)._replace(netloc="vispubdata.ieeevis.org").geturl()
+    try:
+        return fetch(raw_dir, spec=spec, year=year, url=primary)
+    except RuntimeError as official_error:
+        try:
+            rows, rich_rows, sources = fetch(raw_dir, spec=spec, year=year, url=mirror)
+        except RuntimeError as mirror_error:
+            raise RuntimeError(f"IEEE VIS primary source failed: {official_error}; mirror failed: {mirror_error}") from mirror_error
+        sources[0].update(primary_url=primary, primary_error=str(official_error))
+        return rows, rich_rows, sources
+
+
+def fetch_stoc_proceedings_html(
+    raw_dir: Path, *, spec: ConferenceSpec, year: int
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    volume_doi = {2025: "10.1145/3717823", 2026: "10.1145/3798129"}.get(year)
+    if volume_doi is None:
+        raise RuntimeError(f"No verified official STOC proceedings mapping for {year}")
+    url = official_template_urls(spec, year)[0]
+    raw, source = official_raw_snapshot(raw_dir, filename=f"stoc_{year}_proceedings.html", url=url)
+    page = raw.decode("utf-8")
+    if not re.search(rf"<h1[^>]*>\s*STOC '{year % 100:02d}: Proceedings", page):
+        raise RuntimeError(f"STOC proceedings page does not identify the {year} edition")
+    toc = page.partition('id="DLcontent"')[2]
+    rows, rich_rows = [], []
+    for heading, body in re.findall(r"<h3[^>]*>(.*?)</h3>(.*?)(?=<h[23]\b|\Z)", toc, re.S):
+        link = re.search(r'<a class="DLtitleLink"[^>]* href="(https://dl\.acm\.org/doi/([^"]+))"[^>]*>(.*?)</a>', heading, re.S)
+        author_list = re.match(r'\s*<ul class="DLauthors">(.*?)</ul>', body, re.S)
+        if not link or not link[2].startswith(volume_doi + ".") or not author_list:
+            raise RuntimeError(f"STOC {year} paper lacks a verified DOI or author list")
+        authors = [strip_html_fragment(name) for name in re.findall(r"<li[^>]*>(.*?)</li>", author_list[1], re.S)]
+        title = strip_html_fragment(link[3])
+        if not title or not authors or not all(authors):
+            raise RuntimeError(f"STOC {year} paper lacks title or authors")
+        row = bibliographic_csv_row(
+            spec=spec, year=year, source_type="official_stoc_proceedings",
+            source_id=f"STOC_PROCEEDINGS:{year}:{volume_doi}",
+            source_record_id=f"stoc:{year}:{link[2]}", source_url=url, title=title,
+            authors=authors, booktitle=f"STOC {year}", doi=link[2], paper_url=link[1],
+            track="Proceedings",
+        )
+        abstract = re.match(r'\s*<div class="DLabstract"[^>]*>\s*<div[^>]*>(.*?)</div>', body[author_list.end():], re.S)
+        row["abstract"] = strip_html_fragment(abstract[1]) if abstract else ""
+        rows.append(row)
+        rich_rows.append({"normalized": row, "official_stoc_toc": url})
+    if not rows or len({row["source_record_id"] for row in rows}) != len(rows):
+        raise RuntimeError(f"STOC {year} proceedings list is empty or contains duplicate DOI records")
     return rows, rich_rows, [source]
 
 
@@ -1778,15 +1904,20 @@ def fetch_sigmod_accepted_html(
 
 
 def fetch_researchr_accepted_html(
-    raw_dir: Path, *, spec: ConferenceSpec, year: int
+    raw_dir: Path, *, spec: ConferenceSpec, year: int, edition=None
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Parse Researchr's static Accepted Papers table for an ACM venue."""
-    urls = official_template_urls(spec, year)
+    urls = [edition[0]] if edition else official_template_urls(spec, year)
     if len(urls) != 1:
         raise RuntimeError("Researchr accepted-list adapter requires exactly one URL template")
     url = urls[0]
+    if spec.key in {"PLDI", "POPL", "ISSTA"}:
+        if year not in {2025, 2026}:
+            raise RuntimeError(f"No verified official Researchr source for {spec.key} {year}")
+        if spec.key == "ISSTA" and year == 2025:
+            url = "https://conf.researchr.org/track/issta-2025/issta-2025-papers"
     raw, source = official_raw_snapshot(
-        raw_dir, filename=f"researchr_{spec.key.lower()}_{year}_accepted.html", url=url
+        raw_dir, filename=f"researchr_{spec.key.lower()}_{year}_accepted.html", url=url, accept_gzip=bool(edition)
     )
     text = raw.decode("utf-8", errors="replace")
     overview_match = re.search(
@@ -1801,6 +1932,17 @@ def fetch_researchr_accepted_html(
     if table_start < 0 or table_end < 0:
         raise RuntimeError(f"Researchr Accepted Papers table is missing for {spec.key} {year}")
     table = text[table_start : table_end + len("</table>")]
+    research_track = {"PLDI": "PLDI Research Papers", "POPL": "POPL",
+                      "ISSTA": "Research Papers" if year == 2025 else "Research papers"}.get(spec.key)
+    if edition:
+        research_track = edition[2]
+    if research_track:
+        heading = re.search(r"<title>(.*?)</title>", text, re.S)
+        if (heading is None or f"{'SPLASH' if spec.key == 'OOPSLA' else spec.key} {year}".casefold() not in heading[1].casefold()
+                or (edition[2] if edition else "Research Papers").casefold() not in heading[1].casefold()
+                or "<h3>Accepted Papers</h3>" not in text[overview_match.end():table_start]):
+            raise RuntimeError(f"Researchr page does not identify {spec.key} {year} Accepted Papers")
+
     rows: list[dict[str, Any]] = []
     rich_rows: list[dict[str, Any]] = []
     source_id = f"RESEARCHR_ACCEPTED_LIST:{spec.key}:{year}"
@@ -1825,9 +1967,24 @@ def fetch_researchr_accepted_html(
             body,
             flags=re.IGNORECASE | re.DOTALL,
         )
+        if research_track:
+            if not re.search(r"<td\b", body):
+                continue
+            track = re.search(r'<div class="prog-track">([^<]+)</div>', body)
+            if track is None or track[1] != research_track or title_match is None:
+                raise RuntimeError(f"Unexpected entry in {spec.key} {year} Accepted Papers")
+            if spec.key == "POPL" and year == 2025 and strip_html_fragment(title_match["title"]) in {
+                "SIGPLAN Awards, PC Chair's Report, and Business Meeting",
+                "Welome from the general chair",
+            }:
+                continue
+            if event_match is None or performers_match is None:
+                raise RuntimeError(f"Missing title or authors in {spec.key} {year} Accepted Papers")
         if event_match is None or title_match is None or performers_match is None:
             continue
         title = strip_html_fragment(title_match.group("title"))
+        if spec.key == "OOPSLA" and title.startswith("(TOPLAS)"):
+            continue
         authors = [
             strip_html_fragment(match.group("author"))
             for match in re.finditer(
@@ -1838,14 +1995,23 @@ def fetch_researchr_accepted_html(
         ]
         authors = [author for author in authors if author]
         if not title or not authors:
+            if research_track:
+                raise RuntimeError(f"Empty title or authors in {spec.key} {year} Accepted Papers")
             continue
-        doi_match = re.search(
-            r"\bhref\s*=\s*['\"](?P<doi>https?://(?:dx\.)?doi\.org/[^'\"]+)['\"]",
-            body,
-            flags=re.IGNORECASE,
-        )
-        doi_url = clean_normalized_text(doi_match.group("doi")) if doi_match else ""
-        doi = doi_url.rsplit("doi.org/", 1)[-1] if doi_url else ""
+        if edition:
+            doi_match = re.search(
+                r"""href=['"]https?://(?:(?:dx\.)?doi\.org|dl\.acm\.org/doi)/(10\.(?:1145|1109|1007)/[^'"\s]+)""",
+                body, flags=re.I,
+            )
+            doi = doi_match[1] if doi_match else ""
+            doi_url = f"https://doi.org/{doi}" if doi else ""
+        else:
+            doi_match = re.search(
+                r"""href\s*=\s*['"](?P<doi>https?://(?:dx\.)?doi\.org/[^'"]+)['"]""",
+                body, flags=re.I,
+            )
+            doi_url = clean_normalized_text(doi_match["doi"]) if doi_match else ""
+            doi = doi_url.rsplit("doi.org/", 1)[-1] if doi_url else ""
         record_id = clean_normalized_text(event_match.group("id"))
         row = bibliographic_csv_row(
             spec=spec,
@@ -1859,12 +2025,12 @@ def fetch_researchr_accepted_html(
             booktitle=f"{spec.display_name} {year}",
             doi=doi,
             paper_url=doi_url,
-            track="Research Papers",
+            track=research_track or "Research Papers",
         )
         rows.append(row)
         rich_rows.append({"normalized": row, "official_researchr_html": url})
     rows, rich_rows = deduplicate_bibliographic_rows(rows, rich_rows)
-    if not rows:
+    if not rows or (edition and len(rows) != edition[3]):
         raise RuntimeError(f"Researchr Accepted Papers table has no parsed records for {spec.key} {year}")
     return rows, rich_rows, [source]
 
@@ -2070,49 +2236,56 @@ def sigchi_person_name(person: Any) -> str:
 
 
 def fetch_sigchi_program_json(
-    raw_dir: Path, *, spec: ConferenceSpec, year: int
+    raw_dir: Path, *, spec: ConferenceSpec, year: int, edition=None
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Read a SIGCHI conference's explicit Paper program records."""
-    raw_index, index_source = official_raw_snapshot(
-        raw_dir,
-        filename=f"sigchi_{spec.key.lower()}_{year}_program_list.json",
-        url=SIGCHI_PROGRAM_LIST_URL,
-    )
-    try:
-        index_entries = json.loads(raw_index)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"SIGCHI program index is not valid JSON: {exc}") from exc
-    if not isinstance(index_entries, list):
-        raise RuntimeError("SIGCHI program index is not a list")
-    matching_entries = [
-        entry
-        for entry in index_entries
-        if isinstance(entry, dict)
-        and isinstance(entry.get("conference"), dict)
-        and str(entry["conference"].get("shortName", "")).casefold()
-        == spec.key.casefold()
-        and str(entry["conference"].get("year", "")) == str(year)
-        and isinstance(entry.get("publicationInfo"), dict)
-    ]
-    if not matching_entries:
-        raise RuntimeError(f"SIGCHI program index has no {spec.key} {year} entry")
-    entry = max(
-        matching_entries,
-        key=lambda candidate: int(candidate["publicationInfo"].get("version", -1)),
-    )
-    conference = entry["conference"]
-    publication = entry["publicationInfo"]
-    conference_id = conference.get("id")
-    version = publication.get("version")
-    if conference_id is None or version is None:
-        raise RuntimeError(f"SIGCHI program entry lacks id/version for {spec.key} {year}")
-    program_url = (
-        f"https://files.sigchi.org/conference/cache/{conference_id}/{version}/program"
-    )
+    sources = []
+    if edition:
+        program_url = edition[0]
+        conference_id, version = program_url.rstrip("/").split("/")[-3:-1]
+    else:
+        raw_index, index_source = official_raw_snapshot(
+            raw_dir,
+            filename=f"sigchi_{spec.key.lower()}_{year}_program_list.json",
+            url=SIGCHI_PROGRAM_LIST_URL,
+        )
+        try:
+            index_entries = json.loads(raw_index)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"SIGCHI program index is not valid JSON: {exc}") from exc
+        if not isinstance(index_entries, list):
+            raise RuntimeError("SIGCHI program index is not a list")
+        matching_entries = [
+            entry
+            for entry in index_entries
+            if isinstance(entry, dict)
+            and isinstance(entry.get("conference"), dict)
+            and str(entry["conference"].get("shortName", "")).casefold()
+            == spec.key.casefold()
+            and str(entry["conference"].get("year", "")) == str(year)
+            and isinstance(entry.get("publicationInfo"), dict)
+        ]
+        if not matching_entries:
+            raise RuntimeError(f"SIGCHI program index has no {spec.key} {year} entry")
+        entry = max(
+            matching_entries,
+            key=lambda candidate: int(candidate["publicationInfo"].get("version", -1)),
+        )
+        conference = entry["conference"]
+        publication = entry["publicationInfo"]
+        conference_id = conference.get("id")
+        version = publication.get("version")
+        if conference_id is None or version is None:
+            raise RuntimeError(f"SIGCHI program entry lacks id/version for {spec.key} {year}")
+        program_url = (
+            f"https://files.sigchi.org/conference/cache/{conference_id}/{version}/program"
+        )
+        sources.append(index_source)
     raw_program, program_source = official_raw_snapshot(
         raw_dir,
         filename=f"sigchi_{spec.key.lower()}_{year}_program.json",
         url=program_url,
+        accept_gzip=bool(edition),
     )
     try:
         program = json.loads(raw_program)
@@ -2120,6 +2293,13 @@ def fetch_sigchi_program_json(
         raise RuntimeError(f"SIGCHI program data is not valid JSON: {exc}") from exc
     if not isinstance(program, dict):
         raise RuntimeError(f"SIGCHI program data is not an object for {spec.key} {year}")
+    if edition and (
+        program.get("conference", {}).get("shortName") != spec.key
+        or str(program.get("conference", {}).get("year")) != str(year)
+        or str(program.get("conference", {}).get("id")) != conference_id
+        or str(program.get("publicationInfo", {}).get("version")) != version
+    ):
+        raise RuntimeError(f"SIGCHI program does not identify {spec.key} {year}")
     content_types = program.get("contentTypes", [])
     paper_type_ids = {
         item.get("id")
@@ -2164,6 +2344,8 @@ def fetch_sigchi_program_json(
             if isinstance(affiliation, dict)
             and clean_normalized_text(str(affiliation.get("institution", "")))
         ]
+        doi_link = (content.get("addons") or {}).get("doi", {}).get("url", "") if edition else ""
+        doi = re.search(r"(?:doi\.org|dl\.acm\.org/doi)/(10\.[^?#\s]+)", doi_link)
         row = bibliographic_csv_row(
             spec=spec,
             year=year,
@@ -2174,6 +2356,8 @@ def fetch_sigchi_program_json(
             title=title,
             authors=authors,
             booktitle=f"{spec.display_name} {year}",
+            doi=doi[1] if doi else "",
+            paper_url=f"https://doi.org/{doi[1]}" if doi else program_page_url if edition else "",
             track="Papers",
         )
         row["abstract"] = clean_normalized_text(str(content.get("abstract") or ""))
@@ -2181,9 +2365,9 @@ def fetch_sigchi_program_json(
         rows.append(row)
         rich_rows.append({"normalized": row, "official_sigchi_content": content})
     rows, rich_rows = deduplicate_bibliographic_rows(rows, rich_rows)
-    if not rows:
+    if not rows or (edition and len(rows) != edition[3]):
         raise RuntimeError(f"SIGCHI program has no parsed paper records for {spec.key} {year}")
-    return rows, rich_rows, [index_source, program_source]
+    return rows, rich_rows, [*sources, program_source]
 
 
 def official_template_urls(spec: ConferenceSpec, year: int) -> list[str]:
@@ -2758,6 +2942,433 @@ def fetch_ijcai_proceedings(
     return rows, [{"normalized": row} for row in rows], [source]
 
 
+
+def conference_author_names(value: str) -> list[str]:
+    """Split author lists while keeping institution punctuation out of names."""
+    outside = []
+    depth = 0
+    for char in value:
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth < 0:
+                raise RuntimeError("Unbalanced parentheses in official author list")
+        elif depth == 0:
+            outside.append(char)
+    if depth != 0:
+        raise RuntimeError("Unbalanced parentheses in official author list")
+    return [name.strip() for name in re.split(r"\s*(?:,|;|\band\b)\s*", "".join(outside)) if name.strip()]
+
+
+def fetch_medium_official(raw_dir: Path, *, spec: ConferenceSpec, year: int, edition):
+    url, parser, track, count = edition
+    raw, source = official_raw_snapshot(raw_dir, filename=f"{spec.key.lower()}_{year}_official.html", url=url)
+    page = re.sub(r"<!--.*?-->", "", raw.decode("utf-8", errors="replace"), flags=re.S)
+    title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
+    if not title or (str(year) not in title[1] and f"SODA{year % 100}" not in title[1] and f"SC{year % 100}" not in title[1]):
+        raise RuntimeError(f"Official source does not identify {spec.key} {year}")
+    matches = []
+    if parser == "eurosys":
+        sections = re.findall(r'<table class="(?:table pap|papers)"[^>]*>(.*?)</table>', page, re.S)
+        if len(sections) != (2 if year == 2025 else 1):
+            raise RuntimeError("EuroSys paper table or acceptance cycle missing")
+        matches = re.findall(r"<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>", "".join(sections), re.S)
+    elif parser == "atc":
+        section = re.search(r'<h3[^>]*>All Accepted Papers</h3>.*?<ul class="paperlist">(.*?)</ul>', page, re.S)
+        if section:
+            matches = re.findall(r"<li[^>]*>\s*<strong>(.*?)</strong>.*?<em>(.*?)</em>\s*</li>", section[1], re.S)
+    elif parser == "sosp":
+        section = re.search(r'<ul class="paperlist">(.*?)</ul>', page, re.S)
+        if section:
+            matches = [re.search(r"<b>(.*?)</b>.*?<em>(.*?)</em>", li, re.S)
+                       for li in re.findall(r"<li[^>]*>(.*?)(?=<li\b|\Z)", section[1], re.S | re.I)]
+    elif parser == "cav":
+        section = re.search(r"<h4[^>]*>Research Papers</h4>\s*<ul>(.*?)</ul>", page, re.S)
+        if section:
+            matches = [re.search(r"<p>(.*?)<font[^>]*>(.*?)</font>", li, re.S)
+                       for li in re.findall(r"<li[^>]*>(.*?)</li>", section[1], re.S)]
+    elif parser == "sp":
+        matches = re.findall(
+            r'<div class="list-group-item"[^>]*>\s*<b>\s*<a[^>]*>(.*?)</a>.*?'
+            r'<div class="collapse authorlist"[^>]*>(.*?)<br\s*/?>', page, re.S
+        )
+        matches = [(title, re.sub(r"<sup>.*?</sup>", "", people, flags=re.S)) for title, people in matches]
+    elif parser == "focs":
+        pattern = (r'<td[^>]*>\s*<p[^>]*>\s*<em>(.*?)</em>\s*<br\s*/?>(.*?)</p>\s*</td>'
+                   if year == 2025 else r'<span class="paper-title">(.*?)</span>\s*<span class="paper-authors">(.*?)</span>')
+        matches = re.findall(pattern, page, re.S)
+    elif parser == "architecture":
+        for panel in re.split(r'<div class="panel-heading"[^>]*>', page):
+            heading, _, papers = panel.partition('<div class="paper">')
+            if not papers or re.search(r"Industry (?:Track|Session)|Opening Remarks", heading, re.I):
+                continue
+            if not re.search(r"Session \d+[A-Z]", heading, re.I):
+                raise RuntimeError(f"Unidentified {spec.key} main research session")
+            for entry in re.split(r'<div class="paper">', "<div class=\"paper\">" + papers)[1:]:
+                heading = re.search(r'<div class="paper-title">(.*?)</div>', entry, re.S)
+                people = re.search(r'<div class="paper-authors">(.*?)</div>', entry, re.S)
+                if not heading or not people:
+                    raise RuntimeError(f"Missing title or author field in {spec.key} research session")
+                if not (strip_html_fragment(heading[1]) or strip_html_fragment(people[1])):
+                    continue
+                doi = re.search(r'https://(?:dl\.acm\.org/doi|doi\.org)/(10\.[^"<>\s]+)', entry)
+                matches.append((heading[1], people[1], doi[1] if doi else "", ""))
+    elif parser == "mobicom":
+        main = re.search(r'<div[^>]*id="main"[^>]*>.*?<article>(.*?)</article>', page, re.S)
+        if main and re.search(r"Summer Round", main[1]) and re.search(r"Winter Round", main[1]):
+            pattern = (r"<p[^>]*>\s*<b>(.*?)</b>\s*<br\s*/?>\s*<i>(.*?)</i>"
+                       if year == 2025 else r'<li[^>]*>\s*<b>(.*?)</b>\s*<div class="pauthors">\s*(?:Authors:\s*)?(.*?)</div>')
+            matches = re.findall(pattern, main[1], re.S)
+    elif parser == "lics":
+        for entry in re.split(r'<div class="paper">', page)[1:]:
+            fields = re.search(r'<span class="authors">(.*?)</span>\s*<span class="title">(.*?)</span>', entry, re.S)
+            if not fields:
+                raise RuntimeError("LICS entry is missing a title or author list")
+            doi = re.search(r'<a href="https://doi.org/(10\.[^"]+)">', entry)
+            abstract = re.search(r'<div class="abstract-body">(.*?)</div>', entry, re.S)
+            matches.append((fields[2], fields[1].rstrip().removesuffix("."), doi[1] if doi else "", abstract[1] if abstract else ""))
+    elif parser == "infocom":
+        matches = re.findall(r"<li[^>]*>\s*<p[^>]*>\s*<strong>(.*?)</strong>\s*</p>\s*<p[^>]*>(.*?)</p>\s*</li>", page, re.S)
+    elif parser == "hpdc":
+        for cell in re.findall(r"<td[^>]*>(.*?)</td>", page, re.S | re.I):
+            if "<b>Authors:</b>" not in cell:
+                continue
+            fields = re.search(r"<p>\s*<b>(.*?)</b>(.*?)</p>\s*<p>.*?<b>Authors:</b>(.*?)</p>", cell, re.S)
+            if not fields:
+                raise RuntimeError("HPDC paper is missing a title or author list")
+            doi = re.search(r"https://dl\.acm\.org/doi/(10\.[^\s\"<>]+)", fields[2])
+            matches.append((fields[1], fields[3], doi[1] if doi else "", ""))
+    elif parser == "rtss":
+        if year == 2025:
+            for heading, section in re.findall(r"<h2[^>]*>(Session \d+:.*?)</h2>(.*?)(?=<h2\b|\Z)", page, re.S):
+                if "Brief Presentations" in heading:
+                    continue
+                for paper_title, people in re.findall(r"<p>\s*<strong>(.*?)</strong>\s*<br\s*/?>(.*?)</p>", section, re.S):
+                    people = re.sub(r"<mark\b[^>]*>.*?</mark>\s*(?:</strong>\s*)*<br\s*/?>", "", people, flags=re.S)
+                    matches.append((paper_title, people))
+        else:
+            for section in re.findall(r"<h5[^>]*>Session \d+[A-Z]:[^<]*</h5>.*?<ul[^>]*>(.*?)</ul>", page, re.S):
+                for paper_title, people in re.findall(r'<li[^>]*>(.*?)<br\s*/?>\s*<small[^>]*>(.*?)</small>\s*</li>', section, re.S):
+                    paper_title = re.sub(r"<(?:span|small)\b[^>]*>.*?</(?:span|small)>", "", paper_title, flags=re.S)
+                    matches.append((paper_title, people))
+    elif parser == "scarchive":
+        matches = re.findall(
+            r'<li>\s*<a href="paper_pages/pap\d+\.html">\s*<span class="var-sub_title">(.*?)</span></a>.*?'
+            r'<span class="var-all_contributor_names_affs_short">(.*?)</span>', page, re.S
+        )
+    elif parser == "soda":
+        matches = re.findall(r"<h2[^>]*>(.*?)</h2>\s*<p[^>]*>(.*?)</p>", page, re.S)
+    if len(matches) != count or any(match is None for match in matches):
+        raise RuntimeError(f"Official {spec.key} {year} records do not match the verified {track} list ({len(matches)}/{count})")
+    rows, rich_rows = [], []
+    for item in matches:
+        heading, people, *metadata = item.groups() if isinstance(item, re.Match) else item
+        paper_title = strip_html_fragment(heading)
+        people = strip_html_fragment(people)
+        if spec.key == "ISCA" and year == 2026:
+            # Two official author lists have misbalanced Guangzhou affiliations.
+            people = re.sub(r"((?:Jiahan Chen|Chenghong Zhu|Ge Bai) \(Guangzhou\))\)", r"\1", people)
+            people = re.sub(
+                r"((?:Keming He|Xin Wang) \(The Hong Kong University of Science and Technology \(Guangzhou\)),",
+                r"\1),", people,
+            )
+        if spec.key == "MOBICOM" and year == 2025 and people.startswith("Qingyong Hu"):
+            # The official mmTremor author line omits a closing affiliation parenthesis.
+            people = people.replace("Science and Technology), Qian Zhang(HKUST)",
+                                    "Science and Technology)), Qian Zhang(HKUST)")
+        names = conference_author_names(people)
+        if not paper_title or not names:
+            raise RuntimeError(f"Missing title or author in official {spec.key} {year} paper list")
+        doi = re.search(r"https?://(?:dl\.acm\.org/doi|doi\.org)/(10\.[^\s\"<>]+)", heading)
+        doi_value, abstract = metadata or (doi[1] if doi else "", "")
+        row = bibliographic_csv_row(
+            spec=spec, year=year, source_type="official_conference_paper_list",
+            source_id=f"OFFICIAL:{spec.key}:{year}", source_record_id=f"official:{spec.key}:{year}:{hashlib.sha256(paper_title.encode()).hexdigest()[:20]}",
+            source_url=url, title=paper_title, authors=names, booktitle=f"{spec.display_name} {year}",
+            doi=doi_value, paper_url=f"https://doi.org/{doi_value}" if doi_value else url, track=track,
+        )
+        rows.append(row)
+        row["abstract"] = strip_html_fragment(abstract)
+        rich_rows.append({"normalized": row, "official_list": url})
+    return rows, rich_rows, [source]
+
+
+
+
+
+# Verified medium-difficulty conference editions.
+CONFERENCE_EDITIONS = {
+    ('PPOPP', 2025): ('https://ppopp25.sigplan.org/track/PPoPP-2025-Main-Conference-1', 'researchr', 'Main Conference', 49),
+    ('PPOPP', 2026): ('https://ppopp26.sigplan.org/track/PPoPP-2026-papers', 'researchr', 'Main Conference', 51),
+    ('HPCA', 2026): ('https://2026.hpca-conf.org/track/hpca-2026-main-conference', 'researchr', 'Main Conference', 119),
+    ('ASE', 2026): ('https://conf.researchr.org/track/ase-2026/ase-2026-research-track', 'researchr', 'Research Papers', 263),
+    ('ASE', 2025): ('https://conf.researchr.org/track/ase-2025/ase-2025-papers', 'researchr', 'Research Papers', 246),
+    ('FM', 2026): ('https://conf.researchr.org/track/fm-2026/fm-2026-research-paper', 'researchr', 'Research Track', 43),
+    ('EUROSYS', 2025): ('https://2025.eurosys.org/accepted-papers.html', 'eurosys', 'Accepted Papers', 85),
+    ('EUROSYS', 2026): ('https://2026.eurosys.org/papers.html', 'eurosys', 'Accepted Papers', 138),
+    ('SOSP', 2025): ('https://sigops.org/s/conferences/sosp/2025/accepted.html', 'sosp', 'Accepted Papers', 66),
+    ('SOSP', 2026): ('https://sigops.org/s/conferences/sosp/2026/accepted.html', 'sosp', 'Accepted Papers', 62),
+    ('CAV', 2025): ('https://conferences.i-cav.org/2025/accepted/', 'cav', 'Research Papers', 51),
+    ('CAV', 2026): ('https://conferences.i-cav.org/2026/accepted/', 'cav', 'Research Papers', 55),
+    ('S&P', 2025): ('https://www.ieee-security.org/TC/SP2025/accepted-papers.html', 'sp', 'Accepted Papers', 255),
+    ('S&P', 2026): ('https://www.ieee-security.org/TC/SP2026/accepted-papers.html', 'sp', 'Accepted Papers', 254),
+    ('FOCS', 2025): ('https://focs.computer.org/2025/accepted-papers/', 'focs', 'Accepted Papers', 137),
+    ('FOCS', 2026): ('https://focs.computer.org/2026/accepted-papers/', 'focs', 'Accepted Papers', 174),
+    ('ICSE', 2025): ('https://conf.researchr.org/track/icse-2025/icse-2025-research-track', 'researchr', 'Research Track', 245),
+    ('ICSE', 2026): ('https://conf.researchr.org/track/icse-2026/icse-2026-research-track', 'researchr', 'Research Track', 321),
+    ('ISCA', 2025): ('https://www.iscaconf.org/isca2025/program/', 'architecture', 'Main research sessions', 131),
+    ('ISCA', 2026): ('https://www.iscaconf.org/isca2026/program/', 'architecture', 'Main research sessions', 161),
+    ('MICRO', 2025): ('https://www.microarch.org/micro58/program/', 'architecture', 'Main research sessions', 123),
+    ('MICRO', 2026): ('https://www.microarch.org/micro59/program/', 'architecture', 'Main research sessions', 213),
+    ('ASPLOS', 2026): ('https://www.asplos-conference.org/asplos2026/program/', 'architecture', 'Main research sessions', 168),
+    ('ASPLOS', 2025): ('https://asplos-conference.org/asplos2025/program.html', 'architecture', 'Main research sessions', 184),
+    ('MOBICOM', 2025): ('https://www.sigmobile.org/mobicom/2025/accepted.html', 'mobicom', 'Summer / Winter research papers', 76),
+    ('MOBICOM', 2026): ('https://www.sigmobile.org/mobicom/2026/accepted.html', 'mobicom', 'Summer / Winter research papers', 88),
+    ('LICS', 2025): ('https://lics.siglog.org/lics25/accepted.php', 'lics', 'Accepted Papers', 66),
+    ('LICS', 2026): ('https://lics.siglog.org/lics26/accepted.php', 'lics', 'Accepted Papers', 82),
+    ('INFOCOM', 2025): ('https://infocom2025.ieee-infocom.org/program/accepted-paper-list-main-conference.html', 'infocom', 'Main Conference Accepted Papers', 272),
+    ('INFOCOM', 2026): ('https://infocom2026.ieee-infocom.org/main-technical-program', 'infocom', 'Main Technical Program', 327),
+    ('HPDC', 2025): ('https://hpdc.sci.utah.edu/2025/program.html', 'hpdc', 'Main conference research sessions', 25),
+    ('HPDC', 2026): ('https://hpdc.sci.utah.edu/2026/program.html', 'hpdc', 'Main conference research sessions', 40),
+    ('RTSS', 2025): ('https://2025.rtss.org/program/index.html', 'rtss', 'Main research sessions', 43),
+    ('RTSS', 2026): ('https://2026.rtss.org/program/program/', 'rtss', 'Main research sessions', 44),
+    ('CHI', 2025): ('https://files.sigchi.org/conference/cache/10127/224/program', 'sigchi', 'Paper', 1249),
+    ('CHI', 2026): ('https://files.sigchi.org/conference/cache/10142/86/program', 'sigchi', 'Paper', 1702),
+    ('UIST', 2025): ('https://files.sigchi.org/conference/cache/10138/35/program', 'sigchi', 'Paper', 210),
+    ('UIST', 2026): ('https://files.sigchi.org/conference/cache/10151/41/program', 'sigchi', 'Paper', 227),
+    ('DAC', 2025): ('https://62dac.conference-program.com/', 'linklings', 'Research Manuscripts', 419),
+    ('DAC', 2026): ('https://63dac.conference-program.com/', 'linklings', 'Research Manuscripts', 543),
+    ('SC', 2025): ('https://sc25.conference-program.com/', 'linklings', 'Technical Papers', 136),
+    ('SC', 2026): ('https://sc26.supercomputing.org/proceedings/papers/index.html', 'scarchive', 'Technical Papers', 149),
+    ('SODA', 2025): ('https://www.siam.org/conferences-events/past-event-archive/soda25/program/accepted-papers/', 'soda', 'Accepted Papers', 192),
+    ('SODA', 2026): ('https://www.siam.org/conferences-events/past-event-archive/soda26/program/accepted-papers/', 'soda', 'Accepted Papers', 243),
+    ('ATC', 2026): ('https://atc.sigops.org/2026/accepted.html', 'atc', 'All Accepted Papers', 135),
+    ('OOPSLA', 2025): ('https://2025.splashcon.org/track/OOPSLA', 'researchr', 'OOPSLA', 211),
+    ('OOPSLA', 2026): ('https://2026.splashcon.org/track/splash-2026/oopsla-2026', 'researchr', 'OOPSLA', 170),
+    ('CSCW', 2025): ('https://files.sigchi.org/conference/cache/10140/49/program', 'sigchi', 'Paper', 456),
+    ('CSCW', 2026): ('https://files.sigchi.org/conference/cache/10156/53/program', 'sigchi', 'Paper', 172),
+    ('UBICOMP', 2025): ('https://ubicomp.org/ubicomp-iswc-2025/program/', 'ubicomp', 'IMWUT Paper presentations', 179),
+    ('UBICOMP', 2026): ('https://www.ubicomp.org/ubicomp-iswc-2026/accepted-papers/', 'ubicomp', 'IMWUT Paper presentations', 233),
+    ('SIGGRAPH', 2026): ('https://s2026.conference-schedule.org/?filter1=sstype132', 'linklings', 'SIGGRAPH Technical Papers', 309),
+    ('VR', 2025): ('https://ieeevr.org/2025/program/papers/', 'ieeevr', 'IEEE VR Paper Sessions', 211),
+    ('VR', 2026): ('https://ieeevr.org/2026/program/papers/', 'ieeevr', 'IEEE VR Paper Sessions', 228),
+}
+
+# These archive pages include adjacent dates and together with the verified count
+# give the full research list for the corresponding edition.
+LINKLINGS_DATES = {
+    ("SC", 2025): "2025-11-19",
+    ("DAC", 2025): "2025-06-24",
+    ("DAC", 2026): "2026-07-28",
+    ("SIGGRAPH", 2026): ("2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23"),
+}
+SODA_ISBNS = {2025: "9781611978322", 2026: "9781611978971"}
+
+
+def fetch_linklings_papers(raw_dir: Path, *, spec: ConferenceSpec, year: int, edition):
+    url, _, track, count = edition
+    raw, source = official_raw_snapshot(raw_dir, filename=f"{spec.key.lower()}_{year}_program.html", url=url)
+    page = raw.decode("utf-8", errors="replace")
+    event = f"sc{year % 100}" if spec.key == "SC" else f"{spec.key.lower()}{year}"
+    if f'conference="{spec.key}" event="{event}"' not in page:
+        raise RuntimeError(f"Schedule does not identify {spec.key} {year}")
+    days = dict(re.findall(r'class="post-load tablesched" date="([^"]+)" source="([^"]+)"', page))
+    prefix = {"DAC": "RESEARCH", "SC": "pap", "SIGGRAPH": "papers_"}[spec.key]
+    rows, rich_rows, papers = [], [], {}
+    sources = [source]
+    active_dates = LINKLINGS_DATES[(spec.key, year)]
+    for day in (active_dates,) if isinstance(active_dates, str) else active_dates:
+        path = html.unescape(days.get(day, ""))
+        if not re.fullmatch(rf"/wp-content/linklings_snippets/wp_program_view_all_{day}\.txt(?:\?v=\d+)?", path):
+            raise RuntimeError(f"Schedule lacks an official program page for {day}")
+        snippet_url = urljoin(url, path)
+        snippet, source = official_raw_snapshot(
+            raw_dir, filename=f"program_{day}.html", url=snippet_url, accept_gzip=True
+        )
+        sources.append(source)
+        snippet_text = snippet.decode("utf-8", errors="replace")
+        if "<!-- date_disp_table END -->" not in snippet_text:
+            raise RuntimeError(f"Schedule response for {day} is incomplete")
+        matches = re.findall(
+            rf'<td class="title-speakers-td"><a data-link-type="[^"]*\.({prefix}\d+)\.presentation" href="([^"]+)">(.*?)</a>(.*?)</td>',
+            snippet_text, re.S,
+        )
+        for paper_id, href, title, details in matches:
+            title = strip_html_fragment(title)
+            people = [strip_html_fragment(name) for name in re.findall(
+                rf'<a data-link-type="[^"]*\.{paper_id}\.person"[^>]*>(.*?)</a>', details, re.S
+            )]
+            if not title or not people or not all(people) or 'class="author speakers-line"' not in details:
+                raise RuntimeError(f"Missing official title or author list for {paper_id}")
+            if paper_id in papers:
+                if papers[paper_id] != (title, people):
+                    raise RuntimeError(f"Official schedule records disagree for {paper_id}")
+                continue
+            papers[paper_id] = (title, people)
+            row = bibliographic_csv_row(
+                spec=spec, year=year, source_type="official_conference_program",
+                source_id=f"LINKLINGS:{spec.key}:{year}", source_record_id=f"linklings:{spec.key}:{year}:{paper_id}",
+                source_url=snippet_url, title=title, authors=people, booktitle=f"{spec.display_name} {year}",
+                paper_url=urljoin(url, html.unescape(href)), track=track,
+            )
+            rows.append(row)
+            rich_rows.append({"normalized": row, "official_program_date": day})
+    if len(rows) != count:
+        raise RuntimeError(f"Official {spec.key} {year} program count differs ({len(rows)}/{count})")
+    return rows, rich_rows, sources
+
+
+def fetch_proceedings_preferred(raw_dir: Path, *, spec: ConferenceSpec, year: int, edition):
+    try:
+        return fetch_medium_official(raw_dir, spec=spec, year=year, edition=edition)
+    except RuntimeError as official_error:
+        atc = spec.key == "ATC"
+        if atc:
+            container = "Proceedings of the 2026 ACM SIGOPS Annual Technical Conference"
+            url = (
+                "https://api.crossref.org/works?filter=prefix:10.1145,from-pub-date:2026-01-01,type:proceedings-article"
+                "&query.container-title=Proceedings%20of%20the%202026%20ACM%20SIGOPS%20Annual%20Technical%20Conference"
+                "&rows=250&select=DOI,title,author,container-title,type"
+            )
+            volume_doi = "10.1145/3828523"
+        else:
+            isbn = SODA_ISBNS[year]
+            url = f"https://api.crossref.org/works?filter=isbn:{isbn}&rows=250&select=DOI,title,author,ISBN,type"
+            volume_doi = f"10.1137/1.{isbn}"
+        try:
+            raw, source = official_raw_snapshot(raw_dir, filename=f"{spec.key.lower()}_{year}_crossref.json", url=url)
+            result = json.loads(raw)["message"]
+            items = result["items"]
+            if not atc and len(items) != result["total-results"]:
+                raise RuntimeError("Crossref proceeding results are incomplete")
+            rows, rich_rows = [], []
+            for item in items:
+                doi = item["DOI"]
+                if atc:
+                    if not doi.startswith(volume_doi + "."):
+                        continue
+                    if item["type"] != "proceedings-article" or container not in item["container-title"]:
+                        raise RuntimeError("Crossref item does not belong to the selected ACM proceedings")
+                elif item["type"] != "book-chapter":
+                    continue
+                elif isbn not in item["ISBN"]:
+                    raise RuntimeError("Crossref paper does not belong to the selected SIAM volume")
+                if not re.fullmatch(rf"{re.escape(volume_doi)}\.\d+", doi):
+                    raise RuntimeError("Crossref item has an unexpected DOI")
+                names = [" ".join(filter(None, (a.get("given"), a.get("family")))) for a in item["author"]]
+                title = strip_html_fragment(item["title"][0])
+                if not title or not names or not all(names):
+                    raise RuntimeError(f"Crossref paper {doi} lacks title or authors")
+                row = bibliographic_csv_row(
+                    spec=spec, year=year, source_type=f"crossref_{spec.key.lower()}_proceedings",
+                    source_id=f"CROSSREF:{spec.key}:{volume_doi}", source_record_id=doi, source_url=url,
+                    title=title, authors=names, booktitle=f"{spec.display_name} {year}", doi=doi,
+                    paper_url=f"https://doi.org/{doi}", track="Published proceedings",
+                )
+                rows.append(row)
+                rich_rows.append({"normalized": row, "crossref_item": item})
+            if len(rows) != edition[3] or len({row["doi"] for row in rows}) != len(rows):
+                raise RuntimeError("Crossref proceedings count or DOI uniqueness could not be verified")
+        except (RuntimeError, KeyError, TypeError, ValueError) as fallback_error:
+            raise RuntimeError(f"{spec.key} website failed: {official_error}; Crossref failed: {fallback_error}") from fallback_error
+        source.update(primary_url=edition[0], primary_error=str(official_error))
+        return rows, rich_rows, [source]
+
+
+def fetch_ubicomp_program(raw_dir: Path, *, spec: ConferenceSpec, year: int, edition):
+    url, _, track, count = edition
+    raw, source = official_raw_snapshot(raw_dir, filename=f"ubicomp_{year}_papers.html", url=url)
+    page = raw.decode("utf-8")
+    title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
+    if not title or not re.search(rf"UbiComp.*{year}|{year}.*UbiComp", title[1], re.I):
+        raise RuntimeError("UbiComp paper program year could not be verified")
+    rows, rich_rows = [], []
+    for item in re.findall(r"<li\b[^>]*>(.*?)</li>", page, re.S):
+        doi = re.search(r'<a[^>]*href="https://(?:doi\.org/|dl\.acm\.org/doi/(?:abs/)?)(10\.1145/\d+)"', item)
+        if year == 2025:
+            if not doi:
+                continue
+            fields = re.search(r"<strong[^>]*>(.*?)</strong>(.*?)<a\b[^>]*href=", item, re.S)
+        else:
+            if not re.search(r'<span class="kindtag">IMWUT</span>', item):
+                continue
+            fields = re.search(r'<div class="tt">(.*?)</div>\s*<div class="au">(.*?)</div>', item, re.S)
+        if not fields or not doi:
+            raise RuntimeError(f"UbiComp {year} IMWUT entry lacks title, authors or DOI")
+        paper_title = strip_html_fragment(fields[1])
+        names = conference_author_names(strip_html_fragment(fields[2]))
+        if not paper_title or not names:
+            raise RuntimeError(f"UbiComp {year} IMWUT entry has an empty title or author list")
+        row = bibliographic_csv_row(
+            spec=spec, year=year, source_type="official_ubicomp_program",
+            source_id=f"UBICOMP_PROGRAM:{year}", source_record_id=doi[1], source_url=url,
+            title=paper_title, authors=names, booktitle=f"UbiComp {year}", doi=doi[1],
+            paper_url=f"https://doi.org/{doi[1]}", track=track,
+        )
+        rows.append(row)
+        rich_rows.append({"normalized": row})
+    if len(rows) != count or len({row["doi"] for row in rows}) != count:
+        raise RuntimeError(f"UbiComp {year} IMWUT program count differs ({len(rows)}/{count})")
+    return rows, rich_rows, [source]
+
+
+def fetch_ieee_vr_program(raw_dir: Path, *, spec: ConferenceSpec, year: int, edition):
+    url, _, track, count = edition
+    raw, source = official_raw_snapshot(raw_dir, filename=f"ieee_vr_{year}_papers.html", url=url, accept_gzip=True)
+    page = raw.decode("utf-8")
+    if f"Papers | IEEE VR {year}" not in page:
+        raise RuntimeError(f"IEEE VR paper program does not identify the {year} edition")
+    papers = []
+    if year == 2025:
+        pattern = (
+            r'<p\b[^>]*id="paper_\d+"[^>]*>\s*<b>(.*?)</b>\s*</p>\s*<div>(.*?)</div>'
+            r'\s*<div id="(P\d+)" class="wrap-collabsible"[^>]*>.*?'
+            r'<div class="content-inner">\s*<p>(.*?)</p>'
+        )
+        for block in re.split(r'(?=<p\b[^>]*id="paper_\d+")', page)[1:]:
+            match = re.match(pattern, block, re.S)
+            if not match:
+                continue
+            title, people, paper_id, abstract = match.groups()
+            names = [strip_html_fragment(name).rstrip(",") for name in re.findall(
+                r'<span class="bold">(.*?)</span>', people, re.S
+            )]
+            papers.append((paper_id, strip_html_fragment(title), names, strip_html_fragment(abstract)))
+    else:
+        data = re.search(r"const psData\s*=\s*(\{.*?\n\});", page, re.S)
+        if not data:
+            raise RuntimeError("IEEE VR paper schedule JSON was not found")
+        try:
+            schedule = json.loads(data[1])
+            for day in schedule.values():
+                for session in day:
+                    for record in session["papers"]:
+                        paper_id = record["id"]
+                        if not re.fullmatch(r"P\d+", paper_id):
+                            continue
+                        names = [author.partition(":")[0].strip() for author in record["authors"].split(";")]
+                        papers.append((paper_id, clean_normalized_text(record["title"]), names, ""))
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise RuntimeError("IEEE VR paper schedule JSON is invalid") from exc
+    if len(papers) != count or len({paper[0] for paper in papers}) != count:
+        raise RuntimeError(f"IEEE VR {year} main program count differs ({len(papers)}/{count})")
+    rows, rich_rows = [], []
+    for paper_id, title, names, abstract in papers:
+        if not title or not names or not all(names):
+            raise RuntimeError(f"IEEE VR {year} record {paper_id} lacks title or authors")
+        row = bibliographic_csv_row(
+            spec=spec, year=year, source_type="official_ieee_vr_program",
+            source_id=f"IEEE_VR_PROGRAM:{year}", source_record_id=f"ieee_vr:{year}:{paper_id}",
+            source_url=url, title=title, authors=names, booktitle=f"IEEE VR {year}",
+            paper_url=f"{url}#{paper_id}" if year == 2025 else url, track=track,
+        )
+        row["abstract"] = abstract
+        rows.append(row)
+        rich_rows.append({"normalized": row})
+    return rows, rich_rows, [source]
+
+
 def fetch_official_conference(
     raw_dir: Path, *, spec: ConferenceSpec, year: int
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
@@ -2765,6 +3376,22 @@ def fetch_official_conference(
         return fetch_acl_anthology(raw_dir, spec=spec, year=year)
     if spec.official_adapter == "cvf_openaccess":
         return fetch_cvf_openaccess(raw_dir, spec=spec, year=year)
+    edition = CONFERENCE_EDITIONS.get((spec.key, year))
+    if edition is not None:
+        url, parser, track, count = edition
+        if parser == "ubicomp":
+            return fetch_ubicomp_program(raw_dir, spec=spec, year=year, edition=edition)
+        if parser == "ieeevr":
+            return fetch_ieee_vr_program(raw_dir, spec=spec, year=year, edition=edition)
+        if parser == "linklings":
+            return fetch_linklings_papers(raw_dir, spec=spec, year=year, edition=edition)
+        if parser in {"soda", "atc"}:
+            return fetch_proceedings_preferred(raw_dir, spec=spec, year=year, edition=edition)
+        if parser == "sigchi":
+            return fetch_sigchi_program_json(raw_dir, spec=spec, year=year, edition=edition)
+        if parser == "researchr":
+            return fetch_researchr_accepted_html(raw_dir, spec=spec, year=year, edition=edition)
+        return fetch_medium_official(raw_dir, spec=spec, year=year, edition=edition)
     if spec.source_kind == "official_pmlr":
         return fetch_pmlr_proceedings(raw_dir, spec=spec, year=year)
     if spec.source_kind == "official_eccv_springer":
@@ -2784,7 +3411,11 @@ def fetch_official_conference(
     if (spec.key, year) in PAPERCEPT_PROGRAMS:
         return fetch_papercept_program(raw_dir, spec=spec, year=year)
     if spec.official_adapter == "ieee_vis_json":
+        if year in {2025, 2026}:
+            return fetch_ieee_vis_preferred(raw_dir, spec=spec, year=year)
         return fetch_ieee_vis_json(raw_dir, spec=spec, year=year)
+    if spec.official_adapter == "stoc_proceedings_html":
+        return fetch_stoc_proceedings_html(raw_dir, spec=spec, year=year)
     if spec.official_adapter == "sigmod_accepted_html":
         return fetch_sigmod_accepted_html(raw_dir, spec=spec, year=year)
     if spec.official_adapter == "researchr_accepted_html":
@@ -2840,9 +3471,9 @@ def build_official_conference_outputs(
         "year": year,
         "collection_id": spec.collection_id(year),
         **({"collection_scope": "main_proceedings"}
-           if selected_source in {"official_ecva", "official_eccv_springer"} else {}),
-        **({"collection_scope": "published_proceedings"} if selected_source in {"official_neurips", "official_ijcai"} else {}),
-        **({"collection_scope": "technical_program"} if selected_source == "official_papercept" else {}),
+           if selected_source in {"official_ecva", "official_eccv_springer", "official_stoc_proceedings"} else {}),
+        **({"collection_scope": "published_proceedings"} if selected_source in {"official_neurips", "official_ijcai", "crossref_soda_proceedings", "crossref_atc_proceedings"} else {}),
+        **({"collection_scope": "technical_program"} if selected_source in {"official_papercept", "official_ieee_vis_program", "official_sigchi_program", "official_conference_program"} else {}),
         "source_kind": selected_source,
         "source_id": rows[0].get("source_id", "") if rows else "",
         "venue_id": "",
@@ -2864,10 +3495,21 @@ def build_official_conference_outputs(
                 "Official source selected before DBLP. Availability depends on the venue's public release schedule.",
             )
         ],
+        **({"source_attempts": [
+            {"source": sources[0]["primary_url"], "status": "unavailable_or_unparseable",
+             "error": sources[0]["primary_error"]},
+            {"source": sources[0]["url"], "status": "selected_fallback"},
+        ]} if sources and "primary_error" in sources[0] else {}),
         "sources": sources,
         "collection_status": "fetched_from_sources",
         "outputs": {"csv": str(csv_path), "jsonl": str(jsonl_path)},
     }
+    if "source_attempts" in manifest:
+        manifest["warnings"].append(f"Primary source failed; selected fallback: {sources[0]['url']}")
+    if (spec.key, year) == ("DAC", 2025):
+        manifest["warnings"].append("The technical program contains 419 Research Manuscripts; the acceptance notice lists 420 IDs.")
+    if (spec.key, year) == ("RTSS", 2025):
+        manifest["warnings"].append("The research sessions list 43 papers; the conditional acceptance announcement reported 44.")
     manifest_path = conference_dir / "source_manifest.json"
     write_json(manifest_path, manifest)
     manifest["outputs"]["manifest"] = str(manifest_path)
@@ -2917,6 +3559,11 @@ def dblp_volume_urls(
     proceedings volumes, so the conference index is parsed rather than relying
     on a hard-coded list of volume numbers.
     """
+    part_count = {("CAV", 2025): 4, ("CAV", 2026): 3, ("FM", 2026): 2}.get((spec.key, year))
+    if part_count:
+        base = dblp_collection_url(spec)
+        return [f"{base}{spec.dblp_volume_prefix}{year}-{part}.xml" for part in range(1, part_count + 1)], []
+
     if spec.dblp_journal_issues:
         volume_urls = [issue.url(year) for issue in spec.dblp_journal_issues]
         return volume_urls, [
@@ -3018,6 +3665,12 @@ def normalize_dblp_record(
         record, spec=spec, year=year, volume_url=volume_url
     ):
         return None
+    if (spec.key, year) in CONFERENCE_EDITIONS or (spec.key in {"PLDI", "POPL", "ISSTA", "STOC"} and year in {2025, 2026}):
+        allowed_years = {str(year)}
+        if spec.key == "UBICOMP" and dblp_journal_issue_for_url(spec, year=year, volume_url=volume_url) == spec.dblp_journal_issues[-1]:
+            allowed_years = {str(year - 1)}
+        if xml_child_text(record, "year") not in allowed_years:
+            raise RuntimeError(f"DBLP record has a different publication year for {spec.key} {year}")
     record_key = record.get("key", "")
     title = xml_child_text(record, "title")
     if not record_key or not is_bibliographic_paper_title(title, spec):
@@ -3363,6 +4016,8 @@ def fetch_conference_sample(
                     }
             raise RuntimeError("official source returned no target-year paper")
         except RuntimeError as official_error:
+            if (spec.key in {"IEEE_VIS", "SODA"} and year in {2025, 2026}) or (spec.key, year) == ("ATC", 2026):
+                raise
             row, rich, sources = fetch_dblp_conference_sample(
                 raw_dir, spec=spec, year=year
             )
@@ -3451,15 +4106,23 @@ def build_official_then_dblp_outputs(
     try:
         return build_official_conference_outputs(output_root, spec=spec, year=year)
     except RuntimeError as official_error:
+        if (spec.key in {"IEEE_VIS", "SODA"} and year in {2025, 2026}) or (spec.key, year) == ("ATC", 2026):
+            raise
         if spec.requires_official_source:
             raise RuntimeError(
                 f"No usable official accepted-paper list is available for "
                 f"{spec.key} {year}; refusing to substitute delayed DBLP "
                 f"proceedings data. Official-source error: {official_error}"
             ) from official_error
-        manifest, rows, rich_rows = build_dblp_conference_outputs(
-            output_root, spec=spec, year=year
-        )
+        try:
+            manifest, rows, rich_rows = build_dblp_conference_outputs(
+                output_root, spec=spec, year=year
+            )
+        except RuntimeError as dblp_error:
+            raise RuntimeError(
+                f"{spec.key} {year}: official source failed: {official_error}; "
+                f"DBLP fallback failed: {dblp_error}"
+            ) from dblp_error
         manifest["source_attempts"] = [
             {
                 "source": f"official:{spec.official_adapter or 'unconfigured'}",
@@ -3472,6 +4135,8 @@ def build_official_then_dblp_outputs(
             0,
             "No usable official public paper list was available at collection time; DBLP was used as fallback.",
         )
+        if spec.key in {"SIGGRAPH", "VR"} and (spec.key, year) in CONFERENCE_EDITIONS:
+            manifest["warnings"].append("The DBLP conference proceedings fallback can omit papers published in the journal track.")
         manifest_path = Path(str(manifest["outputs"]["manifest"]))
         write_json(manifest_path, manifest)
         return manifest, rows, rich_rows
@@ -3622,9 +4287,9 @@ def build_conference_outputs(
                 cached = None
             elif (
                 spec.source_kind == "official_then_dblp"
-                and cached_manifest.get("source_kind") == "dblp_fallback"
+                and cached_manifest.get("source_kind") in {"dblp_fallback", "crossref_atc_proceedings"}
             ):
-                # Do not make a DBLP snapshot permanently authoritative. A
+                # Recheck the official source when reusing a fallback snapshot. A
                 # later run upgrades it automatically when the venue publishes
                 # an official machine-readable list.
                 try:
