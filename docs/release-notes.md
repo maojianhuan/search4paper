@@ -1,13 +1,12 @@
-# search4paper 0.1.9
+## search4paper 是什么？
 
-Python CLI 和 Zotero 插件现已覆盖 CCF 2026 目录中全部 58 个 A 类会议。插件共支持 64 个会议、3 本期刊。
+search4paper 帮 AI agent 按指定会刊、年份和主题查论文，核对检索范围，减少文献调研中的遗漏。你也可以在 Zotero 里自己搜论文，把选中的结果添加到文献库。
 
-- 按会议、届次和论文轨道采集，优先使用会议官网、官方日程或官方论文集。
-- 部分来源获取失败时，回退到 DBLP、Crossref 或官方镜像，并记录实际来源。已出版书目的范围可能与官网录用名单不同。
-- 可查询届次因会议而异。例如，插件目前支持 2026 年 SIGGRAPH 和 2025 年 ACM MM。具体届次、轨道及回退规则见插件使用说明。
+## 怎么用？
 
-发布前，Python 回归测试 148 项通过、27 项跳过，插件 Node 测试 175 项通过。会议覆盖按目录条目计算，论文记录、历年来源与全文下载的验证以对应测试和来源检查为限。
+- **交给 AI agent**。在 Codex 或其他能运行命令的 agent 中打开仓库，告诉它「用 search4paper 查 ICML 2026 关于时间序列异常检测的论文」。[Agent 快速开始](https://github.com/maojianhuan/search4paper/blob/zotero-v0.1.9/docs/agent-guide.md#zh-cn)
+- **在 Zotero 里自己搜**。下载下方的 `search4paper-0.1.9.xpi`，在 Zotero 10 中打开「工具 → 插件 → 从文件安装插件」。重启后，从「工具」菜单打开 search4paper，选择会议和年份，输入关键词，勾选论文并导入。
 
-在 Zotero 10 中，选择「工具 → 插件 → 从文件安装插件」，安装下方的 `search4paper-0.1.9.xpi` 后重启。
+## 支持哪些会议？
 
-[插件使用说明与支持范围](https://github.com/maojianhuan/search4paper/blob/zotero-v0.1.9/zotero-plugin/README.md) · [Python CLI 使用说明](https://github.com/maojianhuan/search4paper/blob/zotero-v0.1.9/docs/python-guide.md)
+0.1.9 的 Python CLI 和 Zotero 插件均已覆盖 CCF 目录中的全部 58 个 A 类会议。可查询的年份和论文轨道因会议而异。[支持范围](https://github.com/maojianhuan/search4paper/blob/zotero-v0.1.9/zotero-plugin/README.md#支持范围)
