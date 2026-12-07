@@ -9,4 +9,4 @@ search4paper 帮 AI agent 按指定会刊、年份和主题查论文，核对检
 
 ## 支持哪些会议？
 
-0.1.9 的 Python CLI 和 Zotero 插件均已覆盖 CCF 目录中的全部 58 个 A 类会议。可查询的年份和论文轨道因会议而异。[支持范围](https://github.com/maojianhuan/search4paper/blob/zotero-v0.1.9/zotero-plugin/README.md#支持范围)
+0.1.9 的 Python CLI 和 Zotero 插件均已覆盖 CCF 目录中的全部 58 个 A 类会议。可查询的年份和论文轨道因会议而异。[支持范围](https://github.com/maojianhuan/search4paper/blob/zotero-v0.1.9/zotero-plugin/README.md#支持的来源和年份)
